@@ -1,0 +1,113 @@
+package nl.vliegendaapje.waarzijndekids.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import nl.vliegendaapje.waarzijndekids.data.Blok
+import nl.vliegendaapje.waarzijndekids.data.BlokTelling
+import nl.vliegendaapje.waarzijndekids.data.Inst
+import nl.vliegendaapje.waarzijndekids.data.Instellingen
+import nl.vliegendaapje.waarzijndekids.data.Planner
+import nl.vliegendaapje.waarzijndekids.data.Repo
+import nl.vliegendaapje.waarzijndekids.data.pct
+import java.time.LocalDate
+
+@Composable
+fun StatsScherm() {
+    val data by Repo.data.collectAsState()
+    val inst by Instellingen.state.collectAsState()
+    val planner = remember(data) { Planner(data) }
+    var van by rememberSaveable { mutableStateOf(LocalDate.now().withDayOfYear(1)) }
+    var tot by rememberSaveable { mutableStateOf(LocalDate.now()) }
+    val telling = remember(data, van, tot) { planner.tel(van, tot) }
+    val totaal = remember(telling) { telling.values.reduce { a, b -> a.plus(b) } }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        BereikKiezer(van, tot, planner.eersteIngang) { a, b -> van = a; tot = b }
+
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Werkelijke verdeling", style = MaterialTheme.typography.titleMedium)
+                Blok.entries.forEach { b -> StatRegel(b.label, telling.getValue(b), inst) }
+                HorizontalDivider()
+                StatRegel("Totaal gemiddeld", totaal, inst, vet = true)
+                Text(
+                    "Overnachtingen: ${inst.mijnNaam} ${telling.getValue(Blok.AVOND).ik} · ${inst.exNaam} ${telling.getValue(Blok.AVOND).ex}",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                if (totaal.onbekend > 0) {
+                    Text(
+                        "${totaal.onbekend} blok(ken) vallen buiten het schema en tellen niet mee.",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Schema vs. werkelijk (${inst.mijnNaam})", style = MaterialTheme.typography.titleMedium)
+                (Blok.entries.map { it.label to telling.getValue(it) } + listOf("Totaal" to totaal)).forEach { (label, t) ->
+                    val n = t.schemaIk + t.schemaEx
+                    val schemaPct = if (n == 0) 0.0 else t.schemaIk * 100.0 / n
+                    val echtPct = if (n == 0) 0.0 else t.werkelijkIkVergelijk * 100.0 / n
+                    val s = t.saldo
+                    Text(
+                        "$label: schema ${pct(schemaPct)} → werkelijk ${pct(echtPct)}  (${if (s > 0) "+" else ""}$s)",
+                        fontWeight = if (label == "Totaal") FontWeight.Bold else FontWeight.Normal
+                    )
+                }
+                Text(saldoTekst(totaal.saldo, inst).replaceFirstChar { it.uppercase() } + " in deze periode.", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatRegel(label: String, t: BlokTelling, inst: Inst, vet: Boolean = false) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row {
+            Text(label, fontWeight = if (vet) FontWeight.Bold else FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text("${t.totaal} blokken", style = MaterialTheme.typography.labelSmall)
+        }
+        Row(Modifier.fillMaxWidth().height(22.dp).clip(RoundedCornerShape(6.dp)).background(KleurOnbekend.copy(alpha = 0.3f))) {
+            if (t.totaal > 0) {
+                if (t.ik > 0) Box(Modifier.weight(t.ik.toFloat()).fillMaxHeight().background(KleurIk))
+                if (t.ex > 0) Box(Modifier.weight(t.ex.toFloat()).fillMaxHeight().background(KleurEx))
+            }
+        }
+        Row {
+            Text("${inst.mijnNaam} ${pct(t.pctIk())}", color = KleurIk, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text("${inst.exNaam} ${pct(t.pctEx())}", color = KleurEx, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
