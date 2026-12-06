@@ -135,7 +135,7 @@ private fun WisselStats(data: AppData, inst: Inst, van: LocalDate, tot: LocalDat
         !d.isBefore(van) && !d.isAfter(tot)
     }
     Text("Wisselverzoeken met een eerste datum in deze periode.", style = MaterialTheme.typography.bodySmall)
-    Ouder.entries.forEach { o ->
+    listOf<Ouder?>(Ouder.IK, Ouder.EX, null).filter { o -> o != null || inPeriode.any { it.gevraagdDoor == null } }.forEach { o ->
         val v = inPeriode.filter { it.gevraagdDoor == o }
         val akkoord = v.count { it.status == Status.AKKOORD }
         val afgewezen = v.count { it.status == Status.AFGEWEZEN }
@@ -144,8 +144,8 @@ private fun WisselStats(data: AppData, inst: Inst, van: LocalDate, tot: LocalDat
         val beslist = akkoord + afgewezen
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Gevraagd door ${inst.naam(o)}", style = MaterialTheme.typography.titleMedium, color = ouderKleur(o))
-                Text("${v.size} verzoek(en)", fontWeight = FontWeight.SemiBold)
+                Text(if (o == null) "In overleg" else "Gevraagd door ${inst.naam(o)}", style = MaterialTheme.typography.titleMedium, color = ouderKleur(o))
+                Text("${v.size} ${if (o == null) "afspraak/afspraken" else "verzoek(en)"}", fontWeight = FontWeight.SemiBold)
                 Text("Akkoord: $akkoord · Afgewezen: $afgewezen · Ingetrokken: $ingetrokken · Nog open: $open")
                 if (beslist > 0) {
                     val pctAkkoord = akkoord * 100.0 / beslist
@@ -158,11 +158,11 @@ private fun WisselStats(data: AppData, inst: Inst, van: LocalDate, tot: LocalDat
             }
         }
     }
-    val totaal = inPeriode.size
+    val totaal = inPeriode.count { it.gevraagdDoor != null }
     if (totaal > 0) {
         val ik = inPeriode.count { it.gevraagdDoor == Ouder.IK }
         Text(
-            "Van alle ${totaal} verzoeken kwam ${pct(ik * 100.0 / totaal)} van ${inst.mijnNaam} en ${pct((totaal - ik) * 100.0 / totaal)} van ${inst.exNaam}.",
+            "Van alle ${totaal} verzoeken (afspraken in overleg niet meegeteld) kwam ${pct(ik * 100.0 / totaal)} van ${inst.mijnNaam} en ${pct((totaal - ik) * 100.0 / totaal)} van ${inst.exNaam}.",
             style = MaterialTheme.typography.bodySmall
         )
     }

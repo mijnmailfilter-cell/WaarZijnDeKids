@@ -147,7 +147,8 @@ data class Wissel(
     val wijzigingen: List<Wijziging> = emptyList(),
     val reden: String = "",
     val manier: Manier = Manier.APP,
-    val gevraagdDoor: Ouder = Ouder.EX,
+    /** null = in overleg (niet op verzoek van één ouder). */
+    val gevraagdDoor: Ouder? = Ouder.EX,
     val bewijs: List<String> = emptyList(),
     val notitie: String = ""
 ) {
@@ -205,7 +206,7 @@ object Json {
                     put("status", w.status.name)
                     put("reden", w.reden)
                     put("manier", w.manier.name)
-                    put("gevraagdDoor", w.gevraagdDoor.name)
+                    put("gevraagdDoor", w.gevraagdDoor?.name ?: "OVERLEG")
                     put("notitie", w.notitie)
                     put("bewijs", JSONArray().apply { w.bewijs.forEach { put(it) } })
                     put("wijzigingen", JSONArray().apply {
@@ -261,7 +262,7 @@ object Json {
                 status = enumVan(w.optString("status"), Status.AKKOORD),
                 reden = w.optString("reden"),
                 manier = enumVan(w.optString("manier"), Manier.APP),
-                gevraagdDoor = enumVan(w.optString("gevraagdDoor"), Ouder.EX),
+                gevraagdDoor = w.optString("gevraagdDoor").let { g -> if (g == "OVERLEG") null else enumVan(g, Ouder.EX) },
                 notitie = w.optString("notitie"),
                 bewijs = if (bewijsArr == null) emptyList() else (0 until bewijsArr.length()).map { bewijsArr.getString(it) },
                 wijzigingen = w.optJSONArray("wijzigingen").objecten().map {

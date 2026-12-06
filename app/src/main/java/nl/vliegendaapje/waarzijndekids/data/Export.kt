@@ -36,7 +36,7 @@ fun beschrijfWijzigingen(w: Wissel, inst: Inst): String =
 
 fun beschrijfWissel(w: Wissel, inst: Inst): String = buildString {
     append(beschrijfWijzigingen(w, inst))
-    append(" | status: ${w.status.label} | via: ${w.manier.label} | gevraagd door: ${inst.naam(w.gevraagdDoor)}")
+    append(" | status: ${w.status.label} | via: ${w.manier.label} | ${inst.herkomst(w.gevraagdDoor)}")
     if (w.reden.isNotBlank()) append(" | reden: ${w.reden}")
     if (w.bewijs.isNotEmpty()) append(" | ${w.bewijs.size} screenshot(s)")
 }
@@ -86,7 +86,7 @@ object Export {
         sb.append("\nWissels\nAangemaakt;Status;Manier;Gevraagd door;Wijzigingen;Reden;Notitie;Screenshots\n")
         wisselsIn(data, van, tot).forEach { w ->
             sb.append(listOf(
-                tijdstip(w.aangemaakt), w.status.label, w.manier.label, inst.naam(w.gevraagdDoor),
+                tijdstip(w.aangemaakt), w.status.label, w.manier.label, w.gevraagdDoor?.let { inst.naam(it) } ?: "In overleg",
                 beschrijfWijzigingen(w, inst), w.reden, w.notitie, w.bewijs.size.toString()
             ).joinToString(";") { cel(it) }).append('\n')
         }
@@ -173,7 +173,7 @@ object Export {
         wissels.forEach { w ->
             s.ruimte(60f)
             s.y += 4f
-            s.tekst("${w.status.label} · via ${w.manier.label} · gevraagd door ${inst.naam(w.gevraagdDoor)} · vastgelegd ${tijdstip(w.aangemaakt)}", vet)
+            s.tekst("${w.status.label} · via ${w.manier.label} · ${inst.herkomst(w.gevraagdDoor)} · vastgelegd ${tijdstip(w.aangemaakt)}", vet)
             s.tekst(beschrijfWijzigingen(w, inst), tekst)
             if (w.reden.isNotBlank()) s.tekst("Reden: ${w.reden}", tekst)
             if (w.notitie.isNotBlank()) s.tekst("Notitie: ${w.notitie}", tekst)

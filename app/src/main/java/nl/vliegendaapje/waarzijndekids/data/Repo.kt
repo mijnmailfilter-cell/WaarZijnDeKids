@@ -84,6 +84,16 @@ object Repo {
             d = voegExcelPeriodeToe(d, kerstMarker)
             gewijzigd = true
         }
+        val overlegMarker = "migratie:kerst-in-overleg"
+        if (d.besluiten[overlegMarker] == null) {
+            d = d.copy(
+                wissels = d.wissels.map {
+                    if (it.reden.startsWith("Afspraken kerstvakantie en week 53")) it.copy(gevraagdDoor = null, notitie = "Automatisch ingevoerd uit het Excel-overzicht.") else it
+                },
+                besluiten = d.besluiten + (overlegMarker to Besluit.BEVESTIGD)
+            )
+            gewijzigd = true
+        }
         if (gewijzigd) {
             _data.value = d
             bewaar()
@@ -118,8 +128,8 @@ object Repo {
                 wijzigingen = wijz.sortedWith(compareBy({ it.datum }, { it.blok })),
                 reden = "Afspraken kerstvakantie en week 53 (12 december t/m 3 januari), overgenomen uit het Excel-overzicht",
                 manier = Manier.APP,
-                gevraagdDoor = Ouder.IK,
-                notitie = "Automatisch ingevoerd. Pas 'gevraagd door' en 'manier' aan als dat anders was."
+                gevraagdDoor = null,
+                notitie = "Automatisch ingevoerd uit het Excel-overzicht."
             )
             d = d.copy(wissels = d.wissels + w)
         }
@@ -193,6 +203,7 @@ data class Inst(
     val laatsteBackupMelding: String = ""
 ) {
     fun naam(o: Ouder): String = if (o == Ouder.IK) mijnNaam else exNaam
+    fun herkomst(o: Ouder?): String = if (o == null) "in overleg" else "gevraagd door ${naam(o)}"
 }
 
 object Instellingen {

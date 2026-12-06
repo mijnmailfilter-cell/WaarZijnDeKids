@@ -91,7 +91,7 @@ fun WisselScherm(id: String?, startDatum: LocalDate?, klaar: () -> Unit) {
     var reden by remember { mutableStateOf(bestaand?.reden ?: "") }
     var manier by remember { mutableStateOf(bestaand?.manier ?: Manier.APP) }
     var status by remember { mutableStateOf(bestaand?.status ?: Status.AKKOORD) }
-    var gevraagd by remember { mutableStateOf(bestaand?.gevraagdDoor ?: Ouder.EX) }
+    var gevraagd by remember { mutableStateOf<Ouder?>(if (bestaand != null) bestaand.gevraagdDoor else Ouder.EX) }
     var notitie by remember { mutableStateOf(bestaand?.notitie ?: "") }
     val bewijs = remember { mutableStateListOf<String>().apply { bestaand?.bewijs?.let { addAll(it) } } }
     var groot by remember { mutableStateOf<String?>(null) }
@@ -154,11 +154,12 @@ fun WisselScherm(id: String?, startDatum: LocalDate?, klaar: () -> Unit) {
             Icon(Icons.Filled.Add, null); Text(" Dag toevoegen")
         }
 
-        Sectie("Wie vroeg om de wissel?")
+        Sectie("Op verzoek van")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Ouder.entries.forEach { o ->
                 FilterChip(selected = gevraagd == o, onClick = { gevraagd = o }, label = { Text(inst.naam(o)) })
             }
+            FilterChip(selected = gevraagd == null, onClick = { gevraagd = null }, label = { Text("In overleg") })
         }
 
         OutlinedTextField(
@@ -343,7 +344,7 @@ fun WisselsScherm(open: (Scherm) -> Unit) {
                                 }
                             )
                             Text(
-                                "  ·  ${w.manier.label}  ·  gevraagd door ${inst.naam(w.gevraagdDoor)}",
+                                "  ·  ${w.manier.label}  ·  ${inst.herkomst(w.gevraagdDoor)}",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
