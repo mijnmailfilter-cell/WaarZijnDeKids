@@ -53,6 +53,32 @@ object Repo {
             })
             gewijzigd = true
         }
+        val marker = "import:schooljaar-2026-2027"
+        if (d.besluiten[marker] == null) {
+            fun dag(s: String) = LocalDate.parse(s)
+            val V = PeriodeType.VAKANTIE; val S = PeriodeType.STUDIEDAG; val M = PeriodeType.STUDIEMIDDAG; val F = PeriodeType.FEESTDAG
+            val lijst = listOf(
+                Periode(type = V, naam = "Herfstvakantie", van = dag("2026-10-19"), tot = dag("2026-10-23")),
+                Periode(type = V, naam = "Kerstvakantie", van = dag("2026-12-21"), tot = dag("2027-01-01")),
+                Periode(type = V, naam = "Carnavalsvakantie", van = dag("2027-02-08"), tot = dag("2027-02-12")),
+                Periode(type = F, naam = "Goede Vrijdag (school vrij)", van = dag("2027-03-26"), tot = dag("2027-03-26")),
+                Periode(type = F, naam = "Tweede Paasdag (school vrij)", van = dag("2027-03-29"), tot = dag("2027-03-29")),
+                Periode(type = V, naam = "Meivakantie (incl. Hemelvaart)", van = dag("2027-04-26"), tot = dag("2027-05-07")),
+                Periode(type = F, naam = "Tweede Pinksterdag (school vrij)", van = dag("2027-05-17"), tot = dag("2027-05-17")),
+                Periode(type = V, naam = "Zomervakantie", van = dag("2027-07-26"), tot = dag("2027-09-03"))
+            ) + listOf("2026-09-24", "2026-10-05", "2026-11-17", "2026-12-07", "2027-04-15", "2027-05-14", "2027-06-28").map {
+                Periode(type = S, naam = "Studiedag (kinderen vrij)", van = dag(it), tot = dag(it))
+            } + listOf("2026-10-16", "2026-12-04", "2026-12-18", "2027-02-05", "2027-02-26", "2027-04-23", "2027-06-25", "2027-07-23").map {
+                Periode(type = M, naam = "Vrije middag (12.15 uit)", van = dag(it), tot = dag(it))
+            }
+            val nieuw = lijst.filter { p -> d.periodes.none { it.van == p.van && it.type == p.type } }
+            d = d.copy(
+                periodes = d.periodes + nieuw,
+                besluiten = d.besluiten + (marker to Besluit.BEVESTIGD),
+                log = d.log + LogItem(System.currentTimeMillis(), "Schoolvakanties toegevoegd", "Schooljaar 2026-2027: ${nieuw.size} vakanties, studiedagen en vrije middagen")
+            )
+            gewijzigd = true
+        }
         if (gewijzigd) {
             _data.value = d
             bewaar()

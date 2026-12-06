@@ -1,6 +1,9 @@
 package nl.vliegendaapje.waarzijndekids.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -176,7 +179,7 @@ fun WeekScherm(open: (Scherm) -> Unit) {
             }
             Legenda(inst)
             // vaste kop boven de kolommen; blijft staan tijdens scrollen
-            Row(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, top = 2.dp, bottom = 2.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 58.dp, end = 14.dp, top = 2.dp, bottom = 2.dp)) {
                 Blok.entries.forEach { b ->
                     Text(
                         b.label, modifier = Modifier.weight(1f).padding(horizontal = 2.dp),
@@ -193,8 +196,8 @@ fun WeekScherm(open: (Scherm) -> Unit) {
                 items(AANTAL_WEKEN) { index ->
                     val ma = maandagBij(index)
                     Column(
-                        Modifier.fillMaxWidth().padding(top = if (index == 0) 4.dp else 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                        Modifier.fillMaxWidth().padding(top = if (index == 0) 4.dp else 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
                             "Week ${weeknr(ma)} · ${ma.format(fmtDatumKort)} – ${ma.plusDays(6).format(fmtDatumKort)}",
@@ -241,39 +244,43 @@ fun DagKaart(d: LocalDate, planner: Planner, data: AppData, inst: Inst, afsprake
     val vandaag = d == LocalDate.now()
     val periodes = data.periodes.filter { it.bevat(d) }
     val notitie = data.notities[d]
-    Card(
-        onClick = onClick,
-        border = if (vandaag) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+    val vorm = RoundedCornerShape(6.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(vorm)
+            .background(if (vandaag) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent)
+            .then(if (vandaag) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, vorm) else Modifier)
+            .clickable { onClick() }
+            .padding(horizontal = 4.dp, vertical = 1.dp)
     ) {
-        Column(Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.width(40.dp)) {
-                    Text(d.format(fmtDagKort), style = MaterialTheme.typography.labelSmall, lineHeight = 12.sp)
-                    Text(d.dayOfMonth.toString(), fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
-                }
-                Blok.entries.forEach { b ->
-                    PlanVak(planner, d, b, inst, Modifier.weight(1f).padding(horizontal = 2.dp), toonLabel = false)
-                }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "${d.format(fmtDagKort)} ${d.dayOfMonth}",
+                modifier = Modifier.width(44.dp),
+                fontSize = 13.sp, lineHeight = 15.sp,
+                fontWeight = if (vandaag) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1
+            )
+            Blok.entries.forEach { b ->
+                PlanVak(planner, d, b, inst, Modifier.weight(1f).padding(horizontal = 2.dp), toonLabel = false)
             }
-            if (periodes.isNotEmpty() || notitie != null || afspraken.isNotEmpty()) {
-                Spacer(Modifier.height(2.dp))
+        }
+        if (periodes.isNotEmpty() || notitie != null || afspraken.isNotEmpty()) {
+            Column(Modifier.padding(start = 44.dp, top = 1.dp, bottom = 1.dp)) {
                 periodes.forEach { p ->
-                    Text("● ${p.type.label}: ${p.naam}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
+                    Text("● ${p.type.label}: ${p.naam}", fontSize = 11.sp, lineHeight = 13.sp, color = MaterialTheme.colorScheme.tertiary)
                 }
                 if (notitie != null) {
-                    Text(notitie, style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(notitie, fontSize = 11.sp, lineHeight = 13.sp, fontStyle = FontStyle.Italic, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 afspraken.take(4).forEach { a ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(8.dp).background(Color(a.kleur), CircleShape))
-                        Text(
-                            " ${afspraakTijd(a)}  ${a.titel}", fontSize = 12.sp,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
+                        Box(Modifier.size(7.dp).background(Color(a.kleur), CircleShape))
+                        Text(" ${afspraakTijd(a)}  ${a.titel}", fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                if (afspraken.size > 4) Text("+ ${afspraken.size - 4} meer", fontSize = 11.sp)
+                if (afspraken.size > 4) Text("+ ${afspraken.size - 4} meer", fontSize = 10.sp, lineHeight = 12.sp)
             }
         }
     }
