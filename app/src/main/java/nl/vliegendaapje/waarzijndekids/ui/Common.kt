@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -133,7 +136,6 @@ sealed class Scherm(val titel: String) {
     data object Instellingen : Scherm("Instellingen")
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppRoot() {
     val stapel = remember { mutableStateListOf<Scherm>(Scherm.Week) }
@@ -155,14 +157,15 @@ fun AppRoot() {
     )
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(huidig.titel) },
-                navigationIcon = {
-                    if (stapel.size > 1) IconButton(onClick = terug) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Terug")
-                    }
+            if (stapel.size > 1) {
+                Row(
+                    Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(end = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = terug) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Terug") }
+                    Text(huidig.titel, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-            )
+            }
         },
         bottomBar = {
             NavigationBar {
@@ -233,13 +236,13 @@ fun BlokVak(
             .background(ouderKleur(ouder, bijzonder).copy(alpha = if (afgeleid) 0.45f else 1f))
             .then(if (rand != null) Modifier.border(3.dp, rand, vorm) else Modifier)
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
-            .padding(vertical = 2.dp, horizontal = 4.dp),
+            .padding(vertical = 4.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (label.isNotEmpty()) Text(label, fontSize = 9.sp, lineHeight = 10.sp, color = Color.White.copy(alpha = 0.85f), maxLines = 1)
         Text(
             ouder?.let { inst.naam(it) } ?: "?",
-            fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+            fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
             maxLines = 1, overflow = TextOverflow.Ellipsis
         )
         val extra = when {
@@ -291,6 +294,37 @@ fun Legenda(inst: Inst) {
         rand(RandAfgewezen, "afgewezen")
         rand(RandRegel, "nog bevestigen")
     }
+}
+
+@Composable
+fun LegendaDialoog(inst: Inst, onSluit: () -> Unit) {
+    @Composable
+    fun regel(vlak: Color?, rand: Color?, tekst: String) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
+            Box(
+                Modifier.size(width = 36.dp, height = 18.dp).clip(RoundedCornerShape(5.dp))
+                    .background(vlak ?: KleurOnbekend.copy(alpha = 0.3f))
+                    .then(if (rand != null) Modifier.border(3.dp, rand, RoundedCornerShape(5.dp)) else Modifier)
+            )
+            Text("  $tekst", style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onSluit,
+        title = { Text("Uitleg kleuren") },
+        text = {
+            Column {
+                regel(KleurIk, null, inst.mijnNaam)
+                regel(KleurEx, null, inst.exNaam)
+                regel(KleurIkBijzonder, null, "Bijzondere dag, bevestigd (donkerder, met ★)")
+                regel(null, RandRegel, "Bijzondere dag, nog kiezen")
+                regel(null, RandGewisseld, "Gewisseld")
+                regel(null, RandVoorstel, "Voorstel (nog niet akkoord)")
+                regel(null, RandAfgewezen, "Jouw verzoek is afgewezen")
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onSluit) { Text("Sluiten") } }
+    )
 }
 
 @Composable

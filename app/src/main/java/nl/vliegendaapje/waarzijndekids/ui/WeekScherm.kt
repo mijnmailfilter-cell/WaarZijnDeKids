@@ -29,6 +29,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
@@ -114,6 +116,7 @@ fun WeekScherm(open: (Scherm) -> Unit) {
     val zichtbaar by remember { derivedStateOf { lijst.firstVisibleItemIndex } }
     val maandag = maandagBij(zichtbaar)
     var detail by remember { mutableStateOf<LocalDate?>(null) }
+    var legenda by remember { mutableStateOf(false) }
     var afspraken by remember { mutableStateOf<Map<LocalDate, List<Afspraak>>>(emptyMap()) }
 
     // agenda laden voor een venster rond de zichtbare week
@@ -128,27 +131,23 @@ fun WeekScherm(open: (Scherm) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = 0.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { scope.launch { lijst.animateScrollToItem((zichtbaar - 1).coerceAtLeast(0)) } }) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Vorige week")
                 }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Week ${weeknr(maandag)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Week ${weeknr(maandag)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, lineHeight = 20.sp)
                     Text(
                         "${maandag.format(fmtDatumKort)} – ${maandag.plusDays(6).format(fmtDatumKort)} ${maandag.plusDays(6).year}",
-                        style = MaterialTheme.typography.bodySmall
+                        fontSize = 12.sp, lineHeight = 14.sp
                     )
                 }
                 IconButton(onClick = { scope.launch { lijst.animateScrollToItem((zichtbaar + 1).coerceAtMost(AANTAL_WEKEN - 1)) } }) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Volgende week")
                 }
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { gaNaar(LocalDate.now()) }) { Text("Vandaag") }
-                TextButton(onClick = { kiesDatum(ctx, maandag) { gaNaar(it) } }) {
-                    Icon(Icons.Filled.DateRange, null, Modifier.size(18.dp))
-                    Text(" Kies datum")
-                }
+                IconButton(onClick = { gaNaar(LocalDate.now()) }) { Icon(Icons.Filled.Home, "Vandaag") }
+                IconButton(onClick = { kiesDatum(ctx, maandag) { gaNaar(it) } }) { Icon(Icons.Filled.DateRange, "Kies datum") }
+                IconButton(onClick = { legenda = true }) { Icon(Icons.Filled.Info, "Uitleg kleuren") }
             }
             if (data.schemas.isEmpty()) {
                 Card(
@@ -171,13 +170,12 @@ fun WeekScherm(open: (Scherm) -> Unit) {
                     colors = CardDefaults.cardColors(containerColor = RandRegel.copy(alpha = 0.15f))
                 ) {
                     Text(
-                        "$aantalOpen bijzondere dag(en) wachten op een keuze — tik om te bekijken",
-                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp), fontWeight = FontWeight.SemiBold,
+                        "$aantalOpen bijzondere dag${if (aantalOpen == 1) "" else "en"} — tik om te bekijken",
+                        Modifier.padding(horizontal = 12.dp, vertical = 5.dp), fontWeight = FontWeight.SemiBold,
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
             }
-            Legenda(inst)
             // vaste kop boven de kolommen; blijft staan tijdens scrollen
             Row(Modifier.fillMaxWidth().padding(start = 58.dp, end = 14.dp, top = 2.dp, bottom = 2.dp)) {
                 Blok.entries.forEach { b ->
@@ -237,6 +235,7 @@ fun WeekScherm(open: (Scherm) -> Unit) {
     detail?.let { d ->
         DagDialoog(d, planner, data, inst, afspraken[d].orEmpty(), onSluit = { detail = null }, open = open)
     }
+    if (legenda) LegendaDialoog(inst) { legenda = false }
 }
 
 @Composable
