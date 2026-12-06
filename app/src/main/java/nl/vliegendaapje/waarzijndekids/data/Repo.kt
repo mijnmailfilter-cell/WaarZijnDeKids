@@ -79,10 +79,67 @@ object Repo {
             )
             gewijzigd = true
         }
+        val kerstMarker = "import:excel-kerst-2026"
+        if (d.besluiten[kerstMarker] == null) {
+            d = voegExcelPeriodeToe(d, kerstMarker)
+            gewijzigd = true
+        }
         if (gewijzigd) {
             _data.value = d
             bewaar()
         }
+    }
+
+    /**
+     * Verdeling 12-12-2026 t/m 3-1-2027 uit het Excel-overzicht (ochtend/middag/avond; D = ik, I = ex).
+     * Alleen blokken die afwijken van schema + regels worden als één akkoord-wissel vastgelegd.
+     */
+    private fun voegExcelPeriodeToe(start: AppData, marker: String): AppData {
+        val excel = "DDD DDI III III III IDD DDD DDD DDD DII III III III III IID DDD DDD DDD DDD DDI III III III".split(" ")
+        val eerste = LocalDate.of(2026, 12, 12)
+        fun ouder(c: Char) = if (c == 'D') Ouder.IK else Ouder.EX
+        val basis = Planner(start)
+        val wijz = ArrayList<Wijziging>()
+        excel.forEachIndexed { i, x ->
+            val d = eerste.plusDays(i.toLong())
+            if (basis.basis(d, Blok.MIDDAG) != ouder(x[1])) wijz += Wijziging(d, Blok.MIDDAG, ouder(x[1]))
+            if (basis.basis(d, Blok.AVOND) != ouder(x[2])) wijz += Wijziging(d, Blok.AVOND, ouder(x[2]))
+        }
+        val tijdelijk = Wissel(status = Status.AKKOORD, wijzigingen = wijz)
+        val met = Planner(start.copy(wissels = start.wissels + tijdelijk))
+        excel.forEachIndexed { i, x ->
+            val d = eerste.plusDays(i.toLong())
+            if (met.actueel(d, Blok.OCHTEND) != ouder(x[0])) wijz += Wijziging(d, Blok.OCHTEND, ouder(x[0]))
+        }
+        var d = start.copy(besluiten = start.besluiten + (marker to Besluit.BEVESTIGD))
+        if (wijz.isNotEmpty()) {
+            val w = Wissel(
+                status = Status.AKKOORD,
+                wijzigingen = wijz.sortedWith(compareBy({ it.datum }, { it.blok })),
+                reden = "Afspraken kerstvakantie en week 53 (12 december t/m 3 januari), overgenomen uit het Excel-overzicht",
+                manier = Manier.APP,
+                gevraagdDoor = Ouder.IK,
+                notitie = "Automatisch ingevoerd. Pas 'gevraagd door' en 'manier' aan als dat anders was."
+            )
+            d = d.copy(wissels = d.wissels + w)
+        }
+        val notities = mapOf(
+            LocalDate.of(2026, 12, 14) to "Hof van Saksen",
+            LocalDate.of(2026, 12, 15) to "Hof van Saksen",
+            LocalDate.of(2026, 12, 16) to "Hof van Saksen",
+            LocalDate.of(2026, 12, 17) to "Hof van Saksen",
+            LocalDate.of(2026, 12, 18) to "Hof van Saksen",
+            LocalDate.of(2026, 12, 21) to "Zitting Shinyhunters 13.00",
+            LocalDate.of(2026, 12, 31) to "Oud & Nieuw"
+        ).filterKeys { it !in d.notities }
+        return d.copy(
+            notities = d.notities + notities,
+            besluiten = d.besluiten + (week53Sleutel(2026) to Besluit.BEVESTIGD),
+            log = d.log + LogItem(
+                System.currentTimeMillis(), "Wissel toegevoegd",
+                "Verdeling 12-12-2026 t/m 3-1-2027 uit Excel: ${wijz.size} afwijkende blokken als akkoord-wissel; ${notities.size} opmerkingen; week 53 afgehandeld"
+            )
+        )
     }
 
     fun standaardSchema(ingang: LocalDate): SchemaVersie {
