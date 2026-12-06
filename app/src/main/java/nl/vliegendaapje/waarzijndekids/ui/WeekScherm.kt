@@ -31,6 +31,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
@@ -101,22 +105,32 @@ fun afspraakTijd(a: Afspraak): String =
 
 private val startMaandag: LocalDate = maandagVan(LocalDate.now()).minusWeeks(520)
 private const val AANTAL_WEKEN = 1100
-private fun weekIndex(d: LocalDate): Int =
+fun weekIndex(d: LocalDate): Int =
     ChronoUnit.WEEKS.between(startMaandag, maandagVan(d)).toInt().coerceIn(0, AANTAL_WEKEN - 1)
 private fun maandagBij(index: Int): LocalDate = startMaandag.plusWeeks(index.toLong())
 
+private val fmtDagMaandNr = DateTimeFormatter.ofPattern("d-M", NL)
+
+/** "Week 49 · 30-11 – 6-12" (met jaartal als het niet dit jaar is). */
+fun weekTitel(ma: LocalDate): String {
+    val zo = ma.plusDays(6)
+    val jaar = if (zo.year != LocalDate.now().year) " (${zo.year})" else ""
+    return "Week ${weeknr(ma)} · ${ma.format(fmtDagMaandNr)} – ${zo.format(fmtDagMaandNr)}$jaar"
+}
+
 @Composable
-fun WeekScherm(open: (Scherm) -> Unit) {
+fun WeekScherm(open: (Scherm) -> Unit, lijst: LazyListState) {
     val ctx = LocalContext.current
     val data by Repo.data.collectAsState()
     val inst by Instellingen.state.collectAsState()
     val planner = remember(data) { Planner(data) }
-    val lijst = rememberLazyListState(initialFirstVisibleItemIndex = weekIndex(LocalDate.now()))
     val scope = rememberCoroutineScope()
     val zichtbaar by remember { derivedStateOf { lijst.firstVisibleItemIndex } }
     val maandag = maandagBij(zichtbaar)
     var detail by remember { mutableStateOf<LocalDate?>(null) }
-    var legenda by remember { mutableStateOf(false) }
+    val agendaToestemming = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) Instellingen.wijzig { it.copy(agendaAan = true) }
+    }
     var afspraken by remember { mutableStateOf<Map<LocalDate, List<Afspraak>>>(emptyMap()) }
 
     // agenda laden voor een venster rond de zichtbare week
@@ -135,19 +149,25 @@ fun WeekScherm(open: (Scherm) -> Unit) {
                 IconButton(onClick = { scope.launch { lijst.animateScrollToItem((zichtbaar - 1).coerceAtLeast(0)) } }) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Vorige week")
                 }
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Week ${weeknr(maandag)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, lineHeight = 20.sp)
-                    Text(
-                        "${maandag.format(fmtDatumKort)} – ${maandag.plusDays(6).format(fmtDatumKort)} ${maandag.plusDays(6).year}",
-                        fontSize = 12.sp, lineHeight = 14.sp
-                    )
-                }
+                Text(
+                    weekTitel(maandag), modifier = Modifier.weight(1f), textAlign = TextAlign.Center,
+                    fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                )
                 IconButton(onClick = { scope.launch { lijst.animateScrollToItem((zichtbaar + 1).coerceAtMost(AANTAL_WEKEN - 1)) } }) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Volgende week")
                 }
-                IconButton(onClick = { gaNaar(LocalDate.now()) }) { Icon(Icons.Filled.Home, "Vandaag") }
-                IconButton(onClick = { kiesDatum(ctx, maandag) { gaNaar(it) } }) { Icon(Icons.Filled.DateRange, "Kies datum") }
-                IconButton(onClick = { legenda = true }) { Icon(Icons.Filled.Info, "Uitleg kleuren") }
+                IconButton(onClick = { gaNaar(LocalDate.now()) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Home, "Vandaag") }
+                IconButton(onClick = { kiesDatum(ctx, maandag) { gaNaar(it) } }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Search, "Ga naar datum") }
+                IconButton(onClick = {
+                    if (inst.agendaAan) Instellingen.wijzig { it.copy(agendaAan = false) }
+                    else if (AgendaLezer.heeftToestemming(ctx)) Instellingen.wijzig { it.copy(agendaAan = true) }
+                    else agendaToestemming.launch(android.Manifest.permission.READ_CALENDAR)
+                }, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        Icons.Filled.DateRange, if (inst.agendaAan) "Agenda verbergen" else "Agenda tonen",
+                        tint = if (inst.agendaAan) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                    )
+                }
             }
             if (data.schemas.isEmpty()) {
                 Card(
@@ -176,6 +196,7 @@ fun WeekScherm(open: (Scherm) -> Unit) {
                     )
                 }
             }
+            Legenda(inst)
             // vaste kop boven de kolommen; blijft staan tijdens scrollen
             Row(Modifier.fillMaxWidth().padding(start = 58.dp, end = 14.dp, top = 2.dp, bottom = 2.dp)) {
                 Blok.entries.forEach { b ->
@@ -198,7 +219,7 @@ fun WeekScherm(open: (Scherm) -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            "Week ${weeknr(ma)} · ${ma.format(fmtDatumKort)} – ${ma.plusDays(6).format(fmtDatumKort)}",
+                            weekTitel(ma),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold,
@@ -235,7 +256,6 @@ fun WeekScherm(open: (Scherm) -> Unit) {
     detail?.let { d ->
         DagDialoog(d, planner, data, inst, afspraken[d].orEmpty(), onSluit = { detail = null }, open = open)
     }
-    if (legenda) LegendaDialoog(inst) { legenda = false }
 }
 
 @Composable

@@ -355,7 +355,7 @@ fun InstellingenScherm() {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("App-slot")
-                Text("Vingerafdruk of pincode bij openen (en na 1 minuut weg).", style = MaterialTheme.typography.bodySmall)
+                Text("Vingerafdruk of pincode bij openen (en na 5 minuten weg).", style = MaterialTheme.typography.bodySmall)
             }
             Switch(checked = inst.slot, onCheckedChange = { v -> Instellingen.wijzig { it.copy(slot = v) } })
         }
@@ -418,7 +418,7 @@ fun InstellingenScherm() {
         Text(
             if (inst.driveGekoppeld) "Gekoppeld met Google Drive${inst.googleAccount?.let { " ($it)" } ?: ""}" else "Google Drive is nog niet gekoppeld",
             fontWeight = FontWeight.SemiBold,
-            color = if (inst.driveGekoppeld) KleurIk else MaterialTheme.colorScheme.error
+            color = if (inst.driveGekoppeld) KleurAkkoord else MaterialTheme.colorScheme.error
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { bewaarTeksten(); koppelDrive() }) { Text(if (inst.driveGekoppeld) "Opnieuw koppelen" else "Google Drive koppelen") }

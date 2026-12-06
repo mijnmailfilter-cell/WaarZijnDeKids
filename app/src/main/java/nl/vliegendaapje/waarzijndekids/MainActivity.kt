@@ -55,7 +55,7 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         if (naarAchtergrond > 0 && !vergrendeld && Instellingen.huidig.slot && kanVergrendelen() &&
-            SystemClock.elapsedRealtime() - naarAchtergrond > 60_000
+            SystemClock.elapsedRealtime() - naarAchtergrond > 5 * 60_000
         ) {
             vergrendeld = true
             window.decorView.post { ontgrendel() }

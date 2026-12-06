@@ -47,6 +47,7 @@ class Planner(data: AppData) {
     private val akkoord = HashMap<Pair<LocalDate, Blok>, Ouder>()
     private val voorstel = HashMap<Pair<LocalDate, Blok>, Ouder>()
     private val afgewezenEigen = HashSet<Pair<LocalDate, Blok>>()
+    private val overleg = HashMap<Pair<LocalDate, Blok>, Ouder>()
     private val regelHits = HashMap<Pair<LocalDate, Blok>, RegelHit>()
     val voorkomens: List<RegelHit>
 
@@ -58,6 +59,7 @@ class Planner(data: AppData) {
                 else -> null
             }
             if (doel != null) w.wijzigingen.forEach { doel[it.datum to it.blok] = it.naar }
+            if (w.status == Status.AKKOORD && w.gevraagdDoor == null) w.wijzigingen.forEach { overleg[it.datum to it.blok] = it.naar }
             if (w.status == Status.AFGEWEZEN && w.gevraagdDoor == Ouder.IK) {
                 w.wijzigingen.forEach { afgewezenEigen += it.datum to it.blok }
             }
@@ -102,6 +104,13 @@ class Planner(data: AppData) {
         return schema(d, blok)
     }
 
+    /** De afspraak inclusief afspraken 'in overleg' (voor het saldo: alleen verzoeken tellen). */
+    fun afspraak(d: LocalDate, blok: Blok): Ouder? {
+        overleg[d to blok]?.let { return it }
+        if (blok == Blok.OCHTEND) return afspraak(d.minusDays(1), Blok.AVOND)
+        return basis(d, blok)
+    }
+
     /** Werkelijk, inclusief akkoord gegeven wissels. */
     fun actueel(d: LocalDate, blok: Blok): Ouder? {
         akkoord[d to blok]?.let { return it }
@@ -138,7 +147,7 @@ class Planner(data: AppData) {
                     Ouder.EX -> t.ex++
                     null -> t.onbekend++
                 }
-                val s = basis(d, b)
+                val s = afspraak(d, b)
                 if (a != null && s != null) {
                     if (s == Ouder.IK) t.schemaIk++ else t.schemaEx++
                     if (a == Ouder.IK) t.werkelijkIkVergelijk++

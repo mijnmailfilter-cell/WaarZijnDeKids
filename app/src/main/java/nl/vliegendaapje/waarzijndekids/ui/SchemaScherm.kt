@@ -88,7 +88,7 @@ fun SchemaScherm(open: (Scherm) -> Unit) {
                 ) {
                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
                         Text("Vanaf ${s.ingang.format(fmtDatumLang)}", fontWeight = FontWeight.SemiBold)
-                        Text(label, color = if (label == "actief") KleurIk else MaterialTheme.colorScheme.outline)
+                        Text(label, color = if (label == "actief") KleurAkkoord else MaterialTheme.colorScheme.outline)
                         val ikAvond = s.dagen.count { it.avond == Ouder.IK }
                         val ikMiddag = s.dagen.count { it.middag == Ouder.IK }
                         Text(

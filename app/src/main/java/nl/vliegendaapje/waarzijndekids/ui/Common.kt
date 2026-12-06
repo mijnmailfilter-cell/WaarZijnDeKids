@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Spacer
@@ -80,15 +83,32 @@ import java.io.File
 import java.time.LocalDate
 import java.util.Calendar
 
-val KleurIk = Color(0xFF2E7D6B)
-val KleurEx = Color(0xFFC0602A)
+// pastel: Dimar blauw (marine-achtig), Inge roze
+val KleurIk = Color(0xFF9FB6DA)
+val KleurEx = Color(0xFFF4B8CB)
+val KleurIkTekst = Color(0xFF2B4572)
+val KleurExTekst = Color(0xFFA8436A)
+val KleurAkkoord = Color(0xFF2E7D6B)
 val KleurOnbekend = Color(0xFF9E9E9E)
-val KleurIkBijzonder = Color(0xFF123F35)
-val KleurExBijzonder = Color(0xFF7A3510)
+val KleurIkBijzonder = Color(0xFF3F5F94)
+val KleurExBijzonder = Color(0xFFC9668B)
 val RandGewisseld = Color(0xFF222222)
 val RandVoorstel = Color(0xFFFFC107)
 val RandAfgewezen = Color(0xFFE53935)
 val RandRegel = Color(0xFF8E24AA)
+
+fun ouderTekstKleur(o: Ouder?): Color = when (o) {
+    Ouder.IK -> KleurIkTekst
+    Ouder.EX -> KleurExTekst
+    null -> Color(0xFF616161)
+}
+
+/** Tekstkleur in een blok: donker op pastel, wit op de donkere 'bijzondere dag'-tint. */
+fun blokTekstKleur(o: Ouder?, bijzonder: Boolean): Color = when {
+    o == null -> Color.White
+    bijzonder -> Color.White
+    else -> ouderTekstKleur(o)
+}
 
 fun ouderKleur(o: Ouder?, bijzonder: Boolean = false): Color = when (o) {
     Ouder.IK -> if (bijzonder) KleurIkBijzonder else KleurIk
@@ -99,9 +119,9 @@ fun ouderKleur(o: Ouder?, bijzonder: Boolean = false): Color = when (o) {
 @Composable
 fun Thema(content: @Composable () -> Unit) {
     val schema = if (isSystemInDarkTheme())
-        darkColorScheme(primary = Color(0xFF7FCBB6), secondary = Color(0xFFF2A65A))
+        darkColorScheme(primary = KleurIk, secondary = KleurEx)
     else
-        lightColorScheme(primary = KleurIk, secondary = KleurEx, background = Color(0xFFF7F7F4), surface = Color(0xFFF7F7F4))
+        lightColorScheme(primary = KleurIkTekst, secondary = KleurExTekst, background = Color(0xFFF7F7F4), surface = Color(0xFFF7F7F4))
     MaterialTheme(colorScheme = schema, content = content)
 }
 
@@ -139,6 +159,8 @@ sealed class Scherm(val titel: String) {
 @Composable
 fun AppRoot() {
     val stapel = remember { mutableStateListOf<Scherm>(Scherm.Week) }
+    // bewaard zolang de app open is, zodat je na een wissel terugkomt waar je was
+    val weekLijst = rememberLazyListState(initialFirstVisibleItemIndex = weekIndex(LocalDate.now()))
     val huidig = stapel.last()
     val open: (Scherm) -> Unit = { stapel.add(it) }
     val terug: () -> Unit = { if (stapel.size > 1) stapel.removeAt(stapel.lastIndex) }
@@ -180,9 +202,9 @@ fun AppRoot() {
             }
         }
     ) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) {
+        Box(Modifier.padding(pad).consumeWindowInsets(pad).imePadding().fillMaxSize()) {
             when (val s = huidig) {
-                Scherm.Week -> WeekScherm(open)
+                Scherm.Week -> WeekScherm(open, weekLijst)
                 Scherm.Wissels -> WisselsScherm(open)
                 Scherm.Stats -> StatsScherm()
                 Scherm.Meer -> MeerScherm(open)
@@ -239,10 +261,11 @@ fun BlokVak(
             .padding(vertical = 4.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (label.isNotEmpty()) Text(label, fontSize = 9.sp, lineHeight = 10.sp, color = Color.White.copy(alpha = 0.85f), maxLines = 1)
+        val tk = blokTekstKleur(ouder, bijzonder)
+        if (label.isNotEmpty()) Text(label, fontSize = 9.sp, lineHeight = 10.sp, color = tk.copy(alpha = 0.8f), maxLines = 1)
         Text(
             ouder?.let { inst.naam(it) } ?: "?",
-            fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+            fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, color = tk,
             maxLines = 1, overflow = TextOverflow.Ellipsis
         )
         val extra = when {
@@ -253,7 +276,7 @@ fun BlokVak(
             regelNaam != null && regelOpen -> "? $regelNaam"
             else -> null
         }
-        if (extra != null) Text(extra, fontSize = 8.sp, lineHeight = 9.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (extra != null) Text(extra, fontSize = 8.sp, lineHeight = 9.sp, color = tk, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -335,7 +358,7 @@ fun BereikKiezer(van: LocalDate, tot: LocalDate, eersteIngang: LocalDate?, onWij
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val opties = buildList {
                 add("Deze maand" to (vandaag.withDayOfMonth(1) to vandaag.withDayOfMonth(vandaag.lengthOfMonth())))
-                add("Dit jaar" to (vandaag.withDayOfYear(1) to vandaag))
+                add("Dit jaar" to (vandaag.withDayOfYear(1) to vandaag.withDayOfYear(vandaag.lengthOfYear())))
                 add("Laatste 12 mnd" to (vandaag.minusYears(1).plusDays(1) to vandaag))
                 if (eersteIngang != null) add("Sinds schema" to (eersteIngang to vandaag))
             }

@@ -311,7 +311,7 @@ fun WisselsScherm(open: (Scherm) -> Unit) {
                             if (saldoInclToekomst != null && saldoInclToekomst != saldoTotNu) {
                                 Text("Inclusief geplande wissels: ${saldoTekst(saldoInclToekomst, inst)}", style = MaterialTheme.typography.bodySmall)
                             }
-                            Text("Geteld in blokken (ochtend, middag, avond) sinds het eerste schema.", style = MaterialTheme.typography.labelSmall)
+                            Text("Geteld in blokken (ochtend, middag, avond) sinds het eerste schema. Afspraken in overleg tellen als afspraak, alleen wissels op verzoek tellen mee.", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -338,7 +338,7 @@ fun WisselsScherm(open: (Scherm) -> Unit) {
                             Text(
                                 w.status.label, fontWeight = FontWeight.Bold,
                                 color = when (w.status) {
-                                    Status.AKKOORD -> KleurIk
+                                    Status.AKKOORD -> KleurAkkoord
                                     Status.VOORGESTELD -> MaterialTheme.colorScheme.tertiary
                                     else -> MaterialTheme.colorScheme.outline
                                 }
@@ -365,7 +365,7 @@ fun WisselsScherm(open: (Scherm) -> Unit) {
 }
 
 fun saldoTekst(n: Int, inst: Inst): String = when {
-    n > 0 -> "${inst.mijnNaam} had de kinderen $n blok(ken) vaker dan volgens schema"
-    n < 0 -> "${inst.exNaam} had de kinderen ${abs(n)} blok(ken) vaker dan volgens schema"
+    n > 0 -> "${inst.mijnNaam} had de kinderen $n blok(ken) vaker dan afgesproken"
+    n < 0 -> "${inst.exNaam} had de kinderen ${abs(n)} blok(ken) vaker dan afgesproken"
     else -> "in balans"
 }

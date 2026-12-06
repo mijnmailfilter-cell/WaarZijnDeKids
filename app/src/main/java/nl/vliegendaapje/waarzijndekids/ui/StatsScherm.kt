@@ -49,7 +49,7 @@ fun StatsScherm() {
     val inst by Instellingen.state.collectAsState()
     val planner = remember(data) { Planner(data) }
     var van by rememberSaveable { mutableStateOf(LocalDate.now().withDayOfYear(1)) }
-    var tot by rememberSaveable { mutableStateOf(LocalDate.now()) }
+    var tot by rememberSaveable { mutableStateOf(LocalDate.now().withDayOfYear(LocalDate.now().lengthOfYear())) }
     val telling = remember(data, van, tot) { planner.tel(van, tot) }
     val totaal = remember(telling) { telling.values.reduce { a, b -> a.plus(b) } }
 
@@ -122,8 +122,8 @@ private fun StatRegel(label: String, t: BlokTelling, inst: Inst, vet: Boolean = 
             }
         }
         Row {
-            Text("${inst.mijnNaam} ${pct(t.pctIk())}", color = KleurIk, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Text("${inst.exNaam} ${pct(t.pctEx())}", color = KleurEx, fontWeight = FontWeight.SemiBold)
+            Text("${inst.mijnNaam} ${pct(t.pctIk())}", color = KleurIkTekst, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text("${inst.exNaam} ${pct(t.pctEx())}", color = KleurExTekst, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -144,13 +144,13 @@ private fun WisselStats(data: AppData, inst: Inst, van: LocalDate, tot: LocalDat
         val beslist = akkoord + afgewezen
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(if (o == null) "In overleg" else "Gevraagd door ${inst.naam(o)}", style = MaterialTheme.typography.titleMedium, color = ouderKleur(o))
+                Text(if (o == null) "In overleg" else "Gevraagd door ${inst.naam(o)}", style = MaterialTheme.typography.titleMedium, color = ouderTekstKleur(o))
                 Text("${v.size} ${if (o == null) "afspraak/afspraken" else "verzoek(en)"}", fontWeight = FontWeight.SemiBold)
                 Text("Akkoord: $akkoord · Afgewezen: $afgewezen · Ingetrokken: $ingetrokken · Nog open: $open")
                 if (beslist > 0) {
                     val pctAkkoord = akkoord * 100.0 / beslist
                     Row(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(6.dp)).background(KleurOnbekend.copy(alpha = 0.3f))) {
-                        if (akkoord > 0) Box(Modifier.weight(akkoord.toFloat()).fillMaxHeight().background(KleurIk))
+                        if (akkoord > 0) Box(Modifier.weight(akkoord.toFloat()).fillMaxHeight().background(KleurAkkoord))
                         if (afgewezen > 0) Box(Modifier.weight(afgewezen.toFloat()).fillMaxHeight().background(RandAfgewezen))
                     }
                     Text("${pct(pctAkkoord)} akkoord, ${pct(100 - pctAkkoord)} afgewezen (van de besliste verzoeken)", style = MaterialTheme.typography.bodySmall)
