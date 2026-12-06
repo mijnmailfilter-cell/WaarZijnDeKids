@@ -25,6 +25,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Settings
@@ -63,7 +65,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.documentfile.provider.DocumentFile
+import androidx.activity.result.IntentSenderRequest
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import com.google.android.gms.auth.api.identity.AuthorizationResult
+import com.google.android.gms.auth.api.identity.Identity
+import nl.vliegendaapje.waarzijndekids.data.Drive
+import nl.vliegendaapje.waarzijndekids.data.DriveBestand
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -83,7 +91,9 @@ import java.time.LocalDate
 fun MeerScherm(open: (Scherm) -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         listOf(
-            Triple(Scherm.Schema, Icons.Filled.Edit, "Het vaste 2-wekenschema en eerdere versies"),
+            Triple(Scherm.Regels, Icons.Filled.Build, "Verjaardagen, feestdagen (even/oneven jaren) en het vaste schema"),
+            Triple(Scherm.Bijzonder, Icons.Filled.CheckCircle, "Kies per bijzondere dag of de regel zo blijft"),
+            Triple(Scherm.Schema, Icons.Filled.Edit, "Het vaste schema (even/oneven weken) en eerdere versies"),
             Triple(Scherm.Vakanties, Icons.Filled.Star, "Schoolvakanties, studiedagen en studiemiddagen"),
             Triple(Scherm.Log, Icons.AutoMirrored.Filled.List, "Alle wijzigingen met datum en tijd"),
             Triple(Scherm.Export, Icons.Filled.Share, "PDF of Excel (CSV) van een periode"),
@@ -262,8 +272,10 @@ fun ExportScherm() {
 @Composable
 fun InstellingenScherm() {
     val ctx = LocalContext.current
+    val activity = ctx as? android.app.Activity
     val inst by Instellingen.state.collectAsState()
     val scope = rememberCoroutineScope()
+    val klembord = LocalClipboardManager.current
     var mijnNaam by remember { mutableStateOf(inst.mijnNaam) }
     var exNaam by remember { mutableStateOf(inst.exNaam) }
     var email by remember { mutableStateOf(inst.email) }
@@ -271,24 +283,13 @@ fun InstellingenScherm() {
     var agendaVersie by remember { mutableStateOf(0) }
     val agendas = remember(inst.agendaAan, agendaVersie) { if (inst.agendaAan) AgendaLezer.agendas(ctx) else emptyList() }
     var herstelUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var herstelDrive by remember { mutableStateOf<DriveBestand?>(null) }
+    var driveLijst by remember { mutableStateOf<List<DriveBestand>?>(null) }
     var herstelWw by remember { mutableStateOf("") }
     var bezig by remember { mutableStateOf(false) }
+    val sha1 = remember { Backup.sha1(ctx) }
 
-    val agendaToestemming = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) { Instellingen.wijzig { it.copy(agendaAan = true) }; agendaVersie++ }
-        else Toast.makeText(ctx, "Zonder toestemming kan de app je agenda niet tonen", Toast.LENGTH_LONG).show()
-    }
-    val mapKiezer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            runCatching {
-                ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            }
-            Instellingen.wijzig { it.copy(backupMap = uri.toString()) }
-        }
-    }
-    val herstelKiezer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) { herstelUri = uri; herstelWw = inst.backupWachtwoord }
-    }
+    fun melding(t: String) = Toast.makeText(ctx, t, Toast.LENGTH_LONG).show()
 
     fun bewaarTeksten() {
         Instellingen.wijzig {
@@ -299,11 +300,55 @@ fun InstellingenScherm() {
         }
     }
 
+    fun backupNu() {
+        bewaarTeksten(); bezig = true
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { Backup.voerUit(ctx) }
+            bezig = false
+            melding(r.fold({ "Backup staat in Google Drive" }, { "Mislukt: ${it.message}" }))
+        }
+    }
+
+    fun koppelingGelukt(r: AuthorizationResult) {
+        @Suppress("DEPRECATION")
+        val account = runCatching { r.toGoogleSignInAccount()?.email }.getOrNull()
+        Instellingen.wijzig { it.copy(driveGekoppeld = true, googleAccount = account ?: it.googleAccount) }
+        melding("Google Drive gekoppeld" + (account?.let { " ($it)" } ?: ""))
+        if (Instellingen.huidig.backupWachtwoord.isNotEmpty()) backupNu()
+    }
+
+    val koppelScherm = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
+        runCatching { Identity.getAuthorizationClient(ctx).getAuthorizationResultFromIntent(res.data) }
+            .onSuccess { koppelingGelukt(it) }
+            .onFailure { melding("Koppelen afgebroken: ${it.message}") }
+    }
+
+    fun koppelDrive() {
+        val client = if (activity != null) Identity.getAuthorizationClient(activity) else Identity.getAuthorizationClient(ctx)
+        client.authorize(Drive.verzoek(null))
+            .addOnSuccessListener { r ->
+                val pi = r.pendingIntent
+                if (r.hasResolution() && pi != null) koppelScherm.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+                else koppelingGelukt(r)
+            }
+            .addOnFailureListener {
+                melding("Koppelen mislukt: ${it.message}. Staat de app goed ingesteld in Google Cloud Console (pakketnaam + SHA-1)?")
+            }
+    }
+
+    val agendaToestemming = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) { Instellingen.wijzig { it.copy(agendaAan = true) }; agendaVersie++ }
+        else melding("Zonder toestemming kan de app je agenda niet tonen")
+    }
+    val herstelKiezer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) { herstelUri = uri; herstelWw = inst.backupWachtwoord }
+    }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Sectie("Namen")
         OutlinedTextField(value = mijnNaam, onValueChange = { mijnNaam = it }, label = { Text("Mijn naam") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = exNaam, onValueChange = { exNaam = it }, label = { Text("Naam andere ouder") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Button(onClick = { bewaarTeksten(); Toast.makeText(ctx, "Opgeslagen", Toast.LENGTH_SHORT).show() }) { Text("Namen opslaan") }
+        Button(onClick = { bewaarTeksten(); melding("Opgeslagen") }) { Text("Namen opslaan") }
 
         HorizontalDivider()
         Sectie("Beveiliging")
@@ -349,30 +394,38 @@ fun InstellingenScherm() {
         }
 
         HorizontalDivider()
-        Sectie("Backup")
+        Sectie("Backup naar Google Drive")
         Text(
-            "Elke dag maakt de app automatisch een backup naar de gekozen map (de laatste 14 blijven bewaard). " +
-                "Lukt dat niet, dan krijg je een melding om de backup naar je e-mailadres te sturen.",
+            "Een half uur na je laatste wijziging zet de app automatisch een versleutelde backup in een verborgen map in je eigen Google Drive " +
+                "(alleen deze app kan daar bij; de laatste 30 blijven bewaard). Lukt dat niet, dan krijg je een melding om de backup naar jezelf te mailen.",
             style = MaterialTheme.typography.bodySmall
         )
-        val mapNaam = inst.backupMap?.let { runCatching { DocumentFile.fromTreeUri(ctx, android.net.Uri.parse(it))?.name }.getOrNull() }
-        Text("Backupmap: ${mapNaam ?: "nog niet gekozen"}", fontWeight = FontWeight.SemiBold)
-        OutlinedButton(onClick = { mapKiezer.launch(null) }) { Text(if (inst.backupMap == null) "Kies map" else "Andere map kiezen") }
         OutlinedTextField(
-            value = wachtwoord, onValueChange = { wachtwoord = it }, label = { Text("Wachtwoord voor backup") },
+            value = wachtwoord, onValueChange = { wachtwoord = it }, label = { Text("Wachtwoord voor backup (verplicht)") },
             singleLine = true, visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth()
         )
         Text(
-            if (wachtwoord.isEmpty()) "⚠️ Zonder wachtwoord is de backup niet versleuteld. Sterk aangeraden om er een in te stellen (en goed te onthouden!)."
-            else "De backup wordt met AES-256 versleuteld. Openen op een computer kan met bijv. 7-Zip.",
+            "De backup wordt met AES-256 versleuteld. Zonder dit wachtwoord kan niemand hem openen, ook jij niet: bewaar het goed (bijv. in je wachtwoordmanager).",
             style = MaterialTheme.typography.bodySmall
         )
         OutlinedTextField(
             value = email, onValueChange = { email = it }, label = { Text("Mijn e-mailadres (voor backup per mail)") },
             singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth()
         )
-        Button(onClick = { bewaarTeksten(); Toast.makeText(ctx, "Opgeslagen", Toast.LENGTH_SHORT).show() }) { Text("Wachtwoord en e-mail opslaan") }
+        Button(onClick = { bewaarTeksten(); melding("Opgeslagen") }) { Text("Wachtwoord en e-mail opslaan") }
+
+        Text(
+            if (inst.driveGekoppeld) "Gekoppeld met Google Drive${inst.googleAccount?.let { " ($it)" } ?: ""}" else "Google Drive is nog niet gekoppeld",
+            fontWeight = FontWeight.SemiBold,
+            color = if (inst.driveGekoppeld) KleurIk else MaterialTheme.colorScheme.error
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { bewaarTeksten(); koppelDrive() }) { Text(if (inst.driveGekoppeld) "Opnieuw koppelen" else "Google Drive koppelen") }
+            if (inst.driveGekoppeld) TextButton(onClick = {
+                Instellingen.wijzig { it.copy(driveGekoppeld = false, googleAccount = null) }
+            }) { Text("Ontkoppelen") }
+        }
         if (inst.laatsteBackup > 0) {
             Text(
                 "Laatste backup: ${tijdstip(inst.laatsteBackup)} — ${if (inst.laatsteBackupOk) "gelukt" else "mislukt"}. ${inst.laatsteBackupMelding}",
@@ -382,36 +435,67 @@ fun InstellingenScherm() {
         }
         if (bezig) LinearProgressIndicator(Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(enabled = !bezig, onClick = {
-                bewaarTeksten(); bezig = true
-                scope.launch {
-                    val r = withContext(Dispatchers.IO) { Backup.voerUit(ctx, meldBijFout = false) }
-                    bezig = false
-                    Toast.makeText(ctx, r.fold({ "Backup gemaakt" }, { "Mislukt: ${it.message}" }), Toast.LENGTH_LONG).show()
-                }
-            }) { Text("Nu backup maken") }
+            OutlinedButton(enabled = !bezig, onClick = { backupNu() }) { Text("Nu backup maken") }
             OutlinedButton(enabled = !bezig, onClick = {
                 bewaarTeksten(); bezig = true
                 scope.launch {
                     val r = withContext(Dispatchers.IO) { runCatching { Backup.mailIntent(ctx) } }
                     bezig = false
-                    r.onSuccess { ctx.startActivity(it) }.onFailure { Toast.makeText(ctx, "Mislukt: ${it.message}", Toast.LENGTH_LONG).show() }
+                    r.onSuccess { ctx.startActivity(it) }.onFailure { melding("Mislukt: ${it.message}") }
                 }
             }) { Text("Backup mailen") }
         }
-        TextButton(onClick = { herstelKiezer.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }) {
-            Text("Backup terugzetten…")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(enabled = inst.driveGekoppeld && !bezig, onClick = {
+                bezig = true
+                scope.launch {
+                    val r = withContext(Dispatchers.IO) { runCatching { Drive.lijst(Drive.tokenStil(ctx)) } }
+                    bezig = false
+                    r.onSuccess { driveLijst = it }.onFailure { melding("Ophalen mislukt: ${it.message}") }
+                }
+            }) { Text("Terugzetten uit Drive…") }
+            TextButton(onClick = { herstelKiezer.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }) {
+                Text("Terugzetten uit bestand…")
+            }
         }
+
+        HorizontalDivider()
+        Sectie("Voor de koppeling in Google Cloud Console")
+        Text("Pakketnaam: ${ctx.packageName}", style = MaterialTheme.typography.bodySmall)
+        Text("SHA-1: $sha1", style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = { klembord.setText(AnnotatedString(sha1)); melding("SHA-1 gekopieerd") }) { Text("SHA-1 kopiëren") }
 
         Spacer(Modifier.height(24.dp))
         val versie = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull()
-        Text("WaarZijnDeKids $versie · alle gegevens staan alleen op deze telefoon", style = MaterialTheme.typography.labelSmall)
+        Text("WaarZijnDeKids $versie", style = MaterialTheme.typography.labelSmall)
         Spacer(Modifier.height(24.dp))
     }
 
-    herstelUri?.let { uri ->
+    driveLijst?.let { lijst ->
         AlertDialog(
-            onDismissRequest = { herstelUri = null },
+            onDismissRequest = { driveLijst = null },
+            title = { Text("Kies een backup") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (lijst.isEmpty()) Text("Nog geen backups in Google Drive.")
+                    lijst.forEach { b ->
+                        ListItem(
+                            headlineContent = { Text(b.naam.removePrefix("WaarZijnDeKids-backup-").removeSuffix(".zip")) },
+                            supportingContent = { Text("${b.grootte / 1024} kB") },
+                            modifier = Modifier.clickable { herstelDrive = b; herstelWw = inst.backupWachtwoord; driveLijst = null }
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { driveLijst = null }) { Text("Sluiten") } }
+        )
+    }
+
+    if (herstelUri != null || herstelDrive != null) {
+        val uri = herstelUri
+        val drive = herstelDrive
+        AlertDialog(
+            onDismissRequest = { herstelUri = null; herstelDrive = null },
             title = { Text("Backup terugzetten?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -425,20 +509,27 @@ fun InstellingenScherm() {
             confirmButton = {
                 TextButton(onClick = {
                     val ww = herstelWw
-                    herstelUri = null
+                    herstelUri = null; herstelDrive = null
+                    bezig = true
                     scope.launch {
                         val r = withContext(Dispatchers.IO) {
-                            runCatching { ctx.contentResolver.openInputStream(uri)!!.use { Backup.herstel(it, ww) } }
+                            runCatching {
+                                if (drive != null) {
+                                    val f = java.io.File(java.io.File(ctx.cacheDir, "deel").apply { mkdirs() }, "herstel.zip")
+                                    Drive.download(Drive.tokenStil(ctx), drive.id, f)
+                                    f.inputStream().use { Backup.herstel(it, ww) }
+                                    f.delete()
+                                } else if (uri != null) {
+                                    ctx.contentResolver.openInputStream(uri)!!.use { Backup.herstel(it, ww) }
+                                }
+                            }
                         }
-                        Toast.makeText(
-                            ctx,
-                            r.fold({ "Backup teruggezet" }, { "Terugzetten mislukt (wachtwoord juist?): ${it.message}" }),
-                            Toast.LENGTH_LONG
-                        ).show()
+                        bezig = false
+                        melding(r.fold({ "Backup teruggezet" }, { "Terugzetten mislukt (wachtwoord juist?): ${it.message}" }))
                     }
                 }) { Text("Terugzetten") }
             },
-            dismissButton = { TextButton(onClick = { herstelUri = null }) { Text("Annuleren") } }
+            dismissButton = { TextButton(onClick = { herstelUri = null; herstelDrive = null }) { Text("Annuleren") } }
         )
     }
 }

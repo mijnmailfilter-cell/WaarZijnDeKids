@@ -6,10 +6,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
 import java.io.File
+import java.time.LocalDate
 
 /** Alle gegevens staan lokaal in de app (data.json + map bewijs/). */
 object Repo {
     private var bestand: File? = null
+    private var appCtx: Context? = null
     lateinit var bewijsDir: File
         private set
 
@@ -25,6 +27,44 @@ object Repo {
             runCatching { _data.value = Json.vanJson(JSONObject(f.readText())) }
         }
         bestand = f
+        appCtx = ctx.applicationContext
+        vulStandaard()
+    }
+
+    /** Eerste start: schema uit de besproken regeling, en de lijst feestdagen (uitgevinkt). */
+    private fun vulStandaard() {
+        var d = _data.value
+        var gewijzigd = false
+        if (d.schemas.isEmpty() && d.log.isEmpty()) {
+            d = d.copy(
+                schemas = listOf(standaardSchema(maandagVan(LocalDate.now()))),
+                log = d.log + LogItem(System.currentTimeMillis(), "Schemaversie toegevoegd", "Standaardschema uit de besproken regeling (even/oneven weken)")
+            )
+            gewijzigd = true
+        }
+        val ontbrekend = Feestdag.entries.filter { f -> d.regels.none { it.feestdag == f } }
+        if (ontbrekend.isNotEmpty()) {
+            d = d.copy(regels = d.regels + ontbrekend.map { f ->
+                val alleenAvond = f == Feestdag.KERSTAVOND || f == Feestdag.OUDJAAR || f == Feestdag.SINTERKLAAS
+                Regel(
+                    soort = RegelSoort.FEESTDAG, naam = f.label, feestdag = f, actief = false,
+                    nachtVoor = false, middag = true, nachtNa = alleenAvond
+                )
+            })
+            gewijzigd = true
+        }
+        if (gewijzigd) {
+            _data.value = d
+            bewaar()
+        }
+    }
+
+    fun standaardSchema(ingang: LocalDate): SchemaVersie {
+        val I = Ouder.IK; val E = Ouder.EX
+        // middag/avond; ochtend volgt uit de avond ervoor
+        val even = listOf(SchemaDag(E, E), SchemaDag(E, E), SchemaDag(E, E), SchemaDag(I, I), SchemaDag(I, I), SchemaDag(I, I), SchemaDag(I, E))
+        val oneven = listOf(SchemaDag(E, E), SchemaDag(E, E), SchemaDag(E, I), SchemaDag(I, I), SchemaDag(E, E), SchemaDag(E, E), SchemaDag(E, E))
+        return SchemaVersie(ingang = ingang, dagen = even + oneven)
     }
 
     /** Elke wijziging komt automatisch in het logboek. */
@@ -33,11 +73,13 @@ object Repo {
         val nieuw = f(_data.value)
         _data.value = nieuw.copy(log = nieuw.log + LogItem(System.currentTimeMillis(), actie, details))
         bewaar()
+        appCtx?.let { BackupWorker.planNaWijziging(it) }
     }
 
     @Synchronized
     fun vervangAlles(nieuw: AppData, details: String) {
         _data.value = nieuw.copy(log = nieuw.log + LogItem(System.currentTimeMillis(), "Backup teruggezet", details))
+        vulStandaard()
         bewaar()
     }
 
@@ -54,10 +96,11 @@ object Repo {
 }
 
 data class Inst(
-    val mijnNaam: String = "Ik",
-    val exNaam: String = "Ex",
+    val mijnNaam: String = "Dimar",
+    val exNaam: String = "Inge",
     val email: String = "",
-    val backupMap: String? = null,
+    val driveGekoppeld: Boolean = false,
+    val googleAccount: String? = null,
     val backupWachtwoord: String = "",
     val slot: Boolean = true,
     val agendaAan: Boolean = false,
@@ -80,10 +123,11 @@ object Instellingen {
         if (::sp.isInitialized) return
         sp = ctx.getSharedPreferences("instellingen", Context.MODE_PRIVATE)
         _s.value = Inst(
-            mijnNaam = sp.getString("mijnNaam", "Ik") ?: "Ik",
-            exNaam = sp.getString("exNaam", "Ex") ?: "Ex",
+            mijnNaam = sp.getString("mijnNaam", "Dimar") ?: "Dimar",
+            exNaam = sp.getString("exNaam", "Inge") ?: "Inge",
             email = sp.getString("email", "") ?: "",
-            backupMap = sp.getString("backupMap", null),
+            driveGekoppeld = sp.getBoolean("driveGekoppeld", false),
+            googleAccount = sp.getString("googleAccount", null),
             backupWachtwoord = sp.getString("backupWachtwoord", "") ?: "",
             slot = sp.getBoolean("slot", true),
             agendaAan = sp.getBoolean("agendaAan", false),
@@ -102,7 +146,8 @@ object Instellingen {
             .putString("mijnNaam", n.mijnNaam)
             .putString("exNaam", n.exNaam)
             .putString("email", n.email)
-            .putString("backupMap", n.backupMap)
+            .putBoolean("driveGekoppeld", n.driveGekoppeld)
+            .putString("googleAccount", n.googleAccount)
             .putString("backupWachtwoord", n.backupWachtwoord)
             .putBoolean("slot", n.slot)
             .putBoolean("agendaAan", n.agendaAan)

@@ -71,6 +71,8 @@ import nl.vliegendaapje.waarzijndekids.data.fmtDatumKort
 import nl.vliegendaapje.waarzijndekids.data.fmtDatumLang
 import nl.vliegendaapje.waarzijndekids.data.maandagVan
 import nl.vliegendaapje.waarzijndekids.data.weeknr
+import nl.vliegendaapje.waarzijndekids.data.heeft53Weken
+import nl.vliegendaapje.waarzijndekids.data.week53Sleutel
 import nl.vliegendaapje.waarzijndekids.data.NL
 import nl.vliegendaapje.waarzijndekids.data.beschrijfWijzigingen
 import java.time.Instant
@@ -147,6 +149,33 @@ fun WeekScherm(open: (Scherm) -> Unit) {
                     }
                 }
             }
+            val weekNr = weeknr(maandag)
+            if (weekNr == 53) {
+                Card(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                ) {
+                    Text(
+                        "Week 53: na deze week volgt week 1, dus twee oneven weken achter elkaar. Volgens de regeling bepalen jullie dit weekend in overleg. Leg de afspraak vast als wissel.",
+                        Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+            val vandaag = LocalDate.now()
+            val aantalOpen = planner.voorkomens.count { it.open && !it.datum.isBefore(vandaag.minusDays(14)) && it.datum.isBefore(vandaag.plusDays(366)) } +
+                (vandaag.year..vandaag.year + 1).count { heeft53Weken(it) && data.besluiten[week53Sleutel(it)] == null }
+            if (aantalOpen > 0) {
+                Card(
+                    onClick = { open(Scherm.Bijzonder) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    colors = CardDefaults.cardColors(containerColor = RandRegel.copy(alpha = 0.15f))
+                ) {
+                    Text(
+                        "$aantalOpen bijzondere dag(en) wachten op een keuze — tik om te bekijken",
+                        Modifier.padding(12.dp), fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
             Legenda(inst)
             LazyColumn(
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 88.dp),
@@ -193,12 +222,7 @@ fun DagKaart(d: LocalDate, planner: Planner, data: AppData, inst: Inst, afsprake
                     Text(d.format(fmtMaandKort), style = MaterialTheme.typography.labelSmall)
                 }
                 Blok.entries.forEach { b ->
-                    BlokVak(
-                        planner.actueel(d, b), inst, b.kort,
-                        Modifier.weight(1f).padding(horizontal = 3.dp),
-                        gewijzigd = planner.gewijzigd(d, b),
-                        voorstel = planner.voorgesteld(d, b)
-                    )
+                    PlanVak(planner, d, b, inst, Modifier.weight(1f).padding(horizontal = 3.dp))
                 }
             }
             if (periodes.isNotEmpty() || notitie != null || afspraken.isNotEmpty()) {
@@ -251,17 +275,20 @@ fun DagDialoog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row {
                     Blok.entries.forEach { b ->
-                        BlokVak(
-                            planner.actueel(d, b), inst, b.kort, Modifier.weight(1f).padding(2.dp),
-                            gewijzigd = planner.gewijzigd(d, b), voorstel = planner.voorgesteld(d, b)
-                        )
+                        PlanVak(planner, d, b, inst, Modifier.weight(1f).padding(2.dp))
                     }
                 }
                 Blok.entries.filter { planner.gewijzigd(d, it) }.forEach { b ->
                     Text(
-                        "${b.label}: volgens schema ${planner.basis(d, b)?.let { inst.naam(it) } ?: "-"}",
+                        "${b.label}: volgens afspraak ${planner.basis(d, b)?.let { inst.naam(it) } ?: "-"}",
                         style = MaterialTheme.typography.bodySmall
                     )
+                }
+                Blok.entries.filter { planner.afgewezen(d, it) }.forEach { b ->
+                    Text("${b.label}: jouw verzoek is afgewezen", style = MaterialTheme.typography.bodySmall, color = RandAfgewezen)
+                }
+                Blok.entries.mapNotNull { planner.regelHit(d, it) }.distinctBy { it.sleutel }.forEach { h ->
+                    RegelBesluitKaart(h, inst)
                 }
                 data.periodes.filter { it.bevat(d) }.forEach { p ->
                     Text("● ${p.type.label}: ${p.naam}", color = MaterialTheme.colorScheme.tertiary)

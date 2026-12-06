@@ -27,7 +27,7 @@ class App : Application() {
         Repo.init(this)
         Instellingen.init(this)
         Backup.maakKanaal(this)
-        BackupWorker.plan(this)
+        BackupWorker.ruimOudOp(this)
     }
 }
 

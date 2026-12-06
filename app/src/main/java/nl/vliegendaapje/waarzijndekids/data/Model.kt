@@ -2,7 +2,9 @@ package nl.vliegendaapje.waarzijndekids.data
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
 import java.util.UUID
 
 enum class Ouder {
@@ -43,16 +45,96 @@ fun nieuwId(): String = UUID.randomUUID().toString()
 data class SchemaDag(val middag: Ouder, val avond: Ouder)
 
 /**
- * Een versie van het vaste 2-weekse schema, geldig vanaf [ingang].
- * [dagen] heeft 14 items: index 0 = maandag week 1 ... index 13 = zondag week 2.
- * [startWeek] = 0 als de week van de ingangsdatum week 1 is, 1 als het week 2 is.
+ * Een versie van het vaste schema, geldig vanaf [ingang]. Gaat uit van even/oneven weeknummers (ISO).
+ * [dagen] heeft 14 items: index 0..6 = maandag..zondag EVEN week, 7..13 = maandag..zondag ONEVEN week.
  */
 data class SchemaVersie(
     val id: String = nieuwId(),
     val ingang: LocalDate,
-    val startWeek: Int = 0,
     val dagen: List<SchemaDag>
 )
+
+enum class Besluit(val label: String) { BEVESTIGD("Zo gelaten"), NIET_TOEPASSEN("Niet toegepast") }
+enum class RegelSoort(val label: String) { VERJAARDAG("Verjaardag"), FEESTDAG("Feestdag") }
+enum class RegelVerdeling(val label: String) { OM_HET_JAAR("Om het jaar"), ALTIJD("Altijd bij") }
+
+enum class Feestdag(val label: String) {
+    NIEUWJAARSDAG("Nieuwjaarsdag"),
+    GOEDE_VRIJDAG("Goede Vrijdag"),
+    PASEN1("Eerste Paasdag"),
+    PASEN2("Tweede Paasdag"),
+    KONINGSDAG("Koningsdag"),
+    BEVRIJDINGSDAG("Bevrijdingsdag"),
+    MOEDERDAG("Moederdag"),
+    HEMELVAART("Hemelvaartsdag"),
+    PINKSTEREN1("Eerste Pinksterdag"),
+    PINKSTEREN2("Tweede Pinksterdag"),
+    VADERDAG("Vaderdag"),
+    SINTERKLAAS("Sinterklaas (5 december)"),
+    KERSTAVOND("Kerstavond (24 december)"),
+    KERST1("Eerste Kerstdag"),
+    KERST2("Tweede Kerstdag"),
+    OUDJAAR("Oudejaarsdag (31 december)");
+
+    fun datum(j: Int): LocalDate = when (this) {
+        NIEUWJAARSDAG -> LocalDate.of(j, 1, 1)
+        GOEDE_VRIJDAG -> pasen(j).minusDays(2)
+        PASEN1 -> pasen(j)
+        PASEN2 -> pasen(j).plusDays(1)
+        KONINGSDAG -> LocalDate.of(j, 4, 27).let { if (it.dayOfWeek == DayOfWeek.SUNDAY) it.minusDays(1) else it }
+        BEVRIJDINGSDAG -> LocalDate.of(j, 5, 5)
+        MOEDERDAG -> LocalDate.of(j, 5, 1).with(TemporalAdjusters.dayOfWeekInMonth(2, DayOfWeek.SUNDAY))
+        HEMELVAART -> pasen(j).plusDays(39)
+        PINKSTEREN1 -> pasen(j).plusDays(49)
+        PINKSTEREN2 -> pasen(j).plusDays(50)
+        VADERDAG -> LocalDate.of(j, 6, 1).with(TemporalAdjusters.dayOfWeekInMonth(3, DayOfWeek.SUNDAY))
+        SINTERKLAAS -> LocalDate.of(j, 12, 5)
+        KERSTAVOND -> LocalDate.of(j, 12, 24)
+        KERST1 -> LocalDate.of(j, 12, 25)
+        KERST2 -> LocalDate.of(j, 12, 26)
+        OUDJAAR -> LocalDate.of(j, 12, 31)
+    }
+
+    companion object {
+        /** Paasdatum (algoritme van Meeus/Jones/Butcher). */
+        fun pasen(j: Int): LocalDate {
+            val a = j % 19; val b = j / 100; val c = j % 100; val d = b / 4; val e = b % 4
+            val f = (b + 8) / 25; val g = (b - f + 1) / 3; val h = (19 * a + b - d - g + 15) % 30
+            val i = c / 4; val k = c % 4; val l = (32 + 2 * e + 2 * i - h - k) % 7
+            val m = (a + 11 * h + 22 * l) / 451
+            val n = h + l - 7 * m + 114
+            return LocalDate.of(j, n / 31, (n % 31) + 1)
+        }
+    }
+}
+
+/**
+ * Een vaste verdeelregel voor een bijzondere dag (verjaardag of feestdag).
+ * Om het jaar: in even jaren bij [ouder], in oneven jaren bij de ander. Altijd: elk jaar bij [ouder].
+ * Welke blokken: [nachtVoor] = avond/nacht vóór de dag, [middag] = de middag van de dag zelf, [nachtNa] = avond/nacht van de dag.
+ */
+data class Regel(
+    val id: String = nieuwId(),
+    val soort: RegelSoort,
+    val naam: String,
+    val feestdag: Feestdag? = null,
+    val maand: Int = 1,
+    val dag: Int = 1,
+    val actief: Boolean = true,
+    val verdeling: RegelVerdeling = RegelVerdeling.OM_HET_JAAR,
+    val ouder: Ouder = Ouder.IK,
+    val nachtVoor: Boolean = true,
+    val middag: Boolean = true,
+    val nachtNa: Boolean = true
+) {
+    fun datumIn(j: Int): LocalDate = feestdag?.datum(j)
+        ?: runCatching { LocalDate.of(j, maand, dag) }.getOrElse { LocalDate.of(j, maand, 28) }
+
+    fun ouderIn(j: Int): Ouder = if (verdeling == RegelVerdeling.ALTIJD || j % 2 == 0) ouder else ouder.ander()
+}
+
+fun besluitSleutel(regelId: String, jaar: Int) = "$regelId:$jaar"
+fun week53Sleutel(jaar: Int) = "week53:$jaar"
 
 /** Een gewijzigd moment. Blok is MIDDAG of AVOND (avond bepaalt ook de ochtend erna). */
 data class Wijziging(val datum: LocalDate, val blok: Blok, val naar: Ouder)
@@ -90,7 +172,9 @@ data class AppData(
     val wissels: List<Wissel> = emptyList(),
     val periodes: List<Periode> = emptyList(),
     val notities: Map<LocalDate, String> = emptyMap(),
-    val log: List<LogItem> = emptyList()
+    val log: List<LogItem> = emptyList(),
+    val regels: List<Regel> = emptyList(),
+    val besluiten: Map<String, Besluit> = emptyMap()
 )
 
 object Json {
@@ -104,7 +188,6 @@ object Json {
                 put(JSONObject().apply {
                     put("id", s.id)
                     put("ingang", s.ingang.toString())
-                    put("startWeek", s.startWeek)
                     put("dagen", JSONArray().apply {
                         s.dagen.forEach { dag ->
                             put(JSONObject().put("middag", dag.middag.name).put("avond", dag.avond.name))
@@ -140,6 +223,17 @@ object Json {
             }
         })
         put("notities", JSONObject().apply { d.notities.forEach { (k, v) -> put(k.toString(), v) } })
+        put("regels", JSONArray().apply {
+            d.regels.forEach { r ->
+                put(JSONObject().apply {
+                    put("id", r.id); put("soort", r.soort.name); put("naam", r.naam)
+                    put("feestdag", r.feestdag?.name ?: ""); put("maand", r.maand); put("dag", r.dag)
+                    put("actief", r.actief); put("verdeling", r.verdeling.name); put("ouder", r.ouder.name)
+                    put("nachtVoor", r.nachtVoor); put("middag", r.middag); put("nachtNa", r.nachtNa)
+                })
+            }
+        })
+        put("besluiten", JSONObject().apply { d.besluiten.forEach { (k, v) -> put(k, v.name) } })
         put("log", JSONArray().apply {
             d.log.forEach { l -> put(JSONObject().put("tijd", l.tijd).put("actie", l.actie).put("details", l.details)) }
         })
@@ -153,7 +247,6 @@ object Json {
             SchemaVersie(
                 id = s.optString("id", nieuwId()),
                 ingang = LocalDate.parse(s.getString("ingang")),
-                startWeek = s.optInt("startWeek", 0),
                 dagen = s.optJSONArray("dagen").objecten().map {
                     SchemaDag(enumVan(it.optString("middag"), Ouder.IK), enumVan(it.optString("avond"), Ouder.IK))
                 }.let { l -> if (l.size == 14) l else List(14) { i -> l.getOrElse(i) { SchemaDag(Ouder.IK, Ouder.IK) } } }
@@ -188,6 +281,22 @@ object Json {
         val notities = HashMap<LocalDate, String>()
         o.optJSONObject("notities")?.let { n -> n.keys().forEach { k -> notities[LocalDate.parse(k)] = n.getString(k) } }
         val log = o.optJSONArray("log").objecten().map { LogItem(it.optLong("tijd"), it.optString("actie"), it.optString("details")) }
-        return AppData(schemas, wissels, periodes, notities, log)
+        val regels = o.optJSONArray("regels").objecten().map { r ->
+            val fd = r.optString("feestdag")
+            Regel(
+                id = r.optString("id", nieuwId()),
+                soort = enumVan(r.optString("soort"), RegelSoort.VERJAARDAG),
+                naam = r.optString("naam"),
+                feestdag = if (fd.isNullOrEmpty()) null else runCatching { Feestdag.valueOf(fd) }.getOrNull(),
+                maand = r.optInt("maand", 1), dag = r.optInt("dag", 1),
+                actief = r.optBoolean("actief", true),
+                verdeling = enumVan(r.optString("verdeling"), RegelVerdeling.OM_HET_JAAR),
+                ouder = enumVan(r.optString("ouder"), Ouder.IK),
+                nachtVoor = r.optBoolean("nachtVoor", true), middag = r.optBoolean("middag", true), nachtNa = r.optBoolean("nachtNa", true)
+            )
+        }
+        val besluiten = HashMap<String, Besluit>()
+        o.optJSONObject("besluiten")?.let { b -> b.keys().forEach { k -> runCatching { besluiten[k] = Besluit.valueOf(b.getString(k)) } } }
+        return AppData(schemas, wissels, periodes, notities, log, regels, besluiten)
     }
 }

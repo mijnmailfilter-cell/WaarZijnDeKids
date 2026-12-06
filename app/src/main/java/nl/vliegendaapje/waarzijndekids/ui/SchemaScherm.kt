@@ -70,7 +70,7 @@ fun SchemaScherm(open: (Scherm) -> Unit) {
         ) {
             item {
                 Text(
-                    "Het vaste schema loopt in een cyclus van 2 weken. Verandert de verdeling? Maak dan een nieuwe versie met een ingangsdatum. " +
+                    "Het vaste schema volgt even en oneven weeknummers. Verandert de verdeling? Maak dan een nieuwe versie met een ingangsdatum. " +
                         "Eerdere weken blijven dan berekend met het oude schema.",
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -92,7 +92,7 @@ fun SchemaScherm(open: (Scherm) -> Unit) {
                         val ikAvond = s.dagen.count { it.avond == Ouder.IK }
                         val ikMiddag = s.dagen.count { it.middag == Ouder.IK }
                         Text(
-                            "Per 2 weken bij ${inst.mijnNaam}: $ikMiddag middagen, $ikAvond nachten · bij ${inst.exNaam}: ${14 - ikMiddag} middagen, ${14 - ikAvond} nachten",
+                            "Per even+oneven week bij ${inst.mijnNaam}: $ikMiddag middagen, $ikAvond nachten · bij ${inst.exNaam}: ${14 - ikMiddag} middagen, ${14 - ikAvond} nachten",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -115,22 +115,21 @@ fun SchemaBewerkScherm(id: String?, klaar: () -> Unit) {
     val bestaand = remember(id) { id?.let { i -> Repo.data.value.schemas.find { it.id == i } } }
     val sjabloon = remember { bestaand ?: Repo.data.value.schemas.maxByOrNull { it.ingang } }
     var ingang by remember { mutableStateOf(bestaand?.ingang ?: maandagVan(LocalDate.now()).plusWeeks(1)) }
-    var startWeek by remember { mutableStateOf(bestaand?.startWeek ?: 0) }
     val dagen = remember {
         mutableStateListOf<SchemaDag>().apply { addAll(sjabloon?.dagen ?: List(14) { SchemaDag(Ouder.IK, Ouder.IK) }) }
     }
     var verwijderVraag by remember { mutableStateOf(false) }
 
     fun samenvatting(s: SchemaVersie) =
-        "vanaf ${s.ingang}, ingangsweek = week ${s.startWeek + 1}; " + (0..1).joinToString(" | ") { w ->
-            "week ${w + 1}: " + (0..6).joinToString(" ") { d ->
+        "vanaf ${s.ingang}; " + (0..1).joinToString(" | ") { w ->
+            (if (w == 0) "even week: " else "oneven week: ") + (0..6).joinToString(" ") { d ->
                 val dag = s.dagen[w * 7 + d]
                 "${dagNamen[d]} ${inst.naam(dag.middag).take(1)}/${inst.naam(dag.avond).take(1)}"
             }
         }
 
     fun opslaan() {
-        val s = SchemaVersie(id = bestaand?.id ?: nl.vliegendaapje.waarzijndekids.data.nieuwId(), ingang = ingang, startWeek = startWeek, dagen = dagen.toList())
+        val s = SchemaVersie(id = bestaand?.id ?: nl.vliegendaapje.waarzijndekids.data.nieuwId(), ingang = ingang, dagen = dagen.toList())
         Repo.wijzig(if (bestaand == null) "Schemaversie toegevoegd" else "Schemaversie gewijzigd", samenvatting(s)) { a ->
             val overig = a.schemas.filter { it.id != s.id && it.ingang != s.ingang }
             a.copy(schemas = overig + s)
@@ -146,11 +145,15 @@ fun SchemaBewerkScherm(id: String?, klaar: () -> Unit) {
         OutlinedButton(onClick = { kiesDatum(ctx, ingang) { ingang = it } }) {
             Text(ingang.format(fmtDatumLang))
         }
-        Text("De week waarin de ingangsdatum valt is:", style = MaterialTheme.typography.bodySmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = startWeek == 0, onClick = { startWeek = 0 }, label = { Text("Week 1") })
-            FilterChip(selected = startWeek == 1, onClick = { startWeek = 1 }, label = { Text("Week 2") })
-        }
+        Text(
+            "Het schema volgt de weeknummers: even weken en oneven weken. Week ${nl.vliegendaapje.waarzijndekids.data.weeknr(ingang)} " +
+                "(van de ingangsdatum) is een ${if (nl.vliegendaapje.waarzijndekids.data.isEvenWeek(ingang)) "even" else "oneven"} week.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        TextButton(onClick = {
+            val std = Repo.standaardSchema(ingang)
+            dagen.clear(); dagen.addAll(std.dagen)
+        }) { Text("Vul in volgens de besproken regeling") }
         Text(
             "Tik op een middag- of avondblok om te wisselen tussen ${inst.mijnNaam} en ${inst.exNaam}. " +
                 "De ochtend volgt automatisch uit de avond ervoor.",
@@ -158,7 +161,7 @@ fun SchemaBewerkScherm(id: String?, klaar: () -> Unit) {
         )
         Legenda(inst)
         (0..1).forEach { week ->
-            Sectie("Week ${week + 1}")
+            Sectie(if (week == 0) "Even week" else "Oneven week")
             Row(Modifier.fillMaxWidth()) {
                 Spacer(Modifier.width(36.dp))
                 Blok.entries.forEach { b ->

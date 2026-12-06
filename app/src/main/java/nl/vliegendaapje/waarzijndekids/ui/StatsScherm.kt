@@ -29,6 +29,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import nl.vliegendaapje.waarzijndekids.data.AppData
+import nl.vliegendaapje.waarzijndekids.data.Ouder
+import nl.vliegendaapje.waarzijndekids.data.Status
 import nl.vliegendaapje.waarzijndekids.data.Blok
 import nl.vliegendaapje.waarzijndekids.data.BlokTelling
 import nl.vliegendaapje.waarzijndekids.data.Inst
@@ -48,11 +53,20 @@ fun StatsScherm() {
     val telling = remember(data, van, tot) { planner.tel(van, tot) }
     val totaal = remember(telling) { telling.values.reduce { a, b -> a.plus(b) } }
 
+    var tab by rememberSaveable { mutableStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+    TabRow(selectedTabIndex = tab) {
+        Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Verdeling") })
+        Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Wissels") })
+    }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         BereikKiezer(van, tot, planner.eersteIngang) { a, b -> van = a; tot = b }
+        if (tab == 1) {
+            WisselStats(data, inst, van, tot)
+        } else {
 
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -89,6 +103,8 @@ fun StatsScherm() {
                 Text(saldoTekst(totaal.saldo, inst).replaceFirstChar { it.uppercase() } + " in deze periode.", style = MaterialTheme.typography.bodySmall)
             }
         }
+        }
+    }
     }
 }
 
@@ -109,5 +125,45 @@ private fun StatRegel(label: String, t: BlokTelling, inst: Inst, vet: Boolean = 
             Text("${inst.mijnNaam} ${pct(t.pctIk())}", color = KleurIk, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             Text("${inst.exNaam} ${pct(t.pctEx())}", color = KleurEx, fontWeight = FontWeight.SemiBold)
         }
+    }
+}
+
+@Composable
+private fun WisselStats(data: AppData, inst: Inst, van: LocalDate, tot: LocalDate) {
+    val inPeriode = data.wissels.filter { w ->
+        val d = w.eersteDatum ?: return@filter false
+        !d.isBefore(van) && !d.isAfter(tot)
+    }
+    Text("Wisselverzoeken met een eerste datum in deze periode.", style = MaterialTheme.typography.bodySmall)
+    Ouder.entries.forEach { o ->
+        val v = inPeriode.filter { it.gevraagdDoor == o }
+        val akkoord = v.count { it.status == Status.AKKOORD }
+        val afgewezen = v.count { it.status == Status.AFGEWEZEN }
+        val ingetrokken = v.count { it.status == Status.INGETROKKEN }
+        val open = v.count { it.status == Status.VOORGESTELD }
+        val beslist = akkoord + afgewezen
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Gevraagd door ${inst.naam(o)}", style = MaterialTheme.typography.titleMedium, color = ouderKleur(o))
+                Text("${v.size} verzoek(en)", fontWeight = FontWeight.SemiBold)
+                Text("Akkoord: $akkoord · Afgewezen: $afgewezen · Ingetrokken: $ingetrokken · Nog open: $open")
+                if (beslist > 0) {
+                    val pctAkkoord = akkoord * 100.0 / beslist
+                    Row(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(6.dp)).background(KleurOnbekend.copy(alpha = 0.3f))) {
+                        if (akkoord > 0) Box(Modifier.weight(akkoord.toFloat()).fillMaxHeight().background(KleurIk))
+                        if (afgewezen > 0) Box(Modifier.weight(afgewezen.toFloat()).fillMaxHeight().background(RandAfgewezen))
+                    }
+                    Text("${pct(pctAkkoord)} akkoord, ${pct(100 - pctAkkoord)} afgewezen (van de besliste verzoeken)", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+    val totaal = inPeriode.size
+    if (totaal > 0) {
+        val ik = inPeriode.count { it.gevraagdDoor == Ouder.IK }
+        Text(
+            "Van alle ${totaal} verzoeken kwam ${pct(ik * 100.0 / totaal)} van ${inst.mijnNaam} en ${pct((totaal - ik) * 100.0 / totaal)} van ${inst.exNaam}.",
+            style = MaterialTheme.typography.bodySmall
+        )
     }
 }

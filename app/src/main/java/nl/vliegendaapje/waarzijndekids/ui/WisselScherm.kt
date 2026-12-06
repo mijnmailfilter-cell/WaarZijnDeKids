@@ -256,7 +256,7 @@ private fun DatumWijzigKaart(
                 )
                 IconButton(onClick = onVerwijder) { Icon(Icons.Filled.Close, "Dag weghalen") }
             }
-            listOf(Blok.MIDDAG, Blok.AVOND).forEach { b ->
+            Blok.entries.forEach { b ->
                 val nu = planner.actueel(d, b)
                 Text("${b.label} — nu: ${nu?.let { inst.naam(it) } ?: "geen schema"}", style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -266,7 +266,7 @@ private fun DatumWijzigKaart(
                     }
                 }
             }
-            Text("Avond & nacht geldt automatisch ook voor de ochtend erna.", style = MaterialTheme.typography.labelSmall)
+            Text("De ochtend volgt automatisch uit de avond ervoor; wijzig hem hier alleen als hij afwijkt.", style = MaterialTheme.typography.labelSmall)
         }
     }
 }

@@ -65,7 +65,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import nl.vliegendaapje.waarzijndekids.data.Blok
 import nl.vliegendaapje.waarzijndekids.data.Inst
+import nl.vliegendaapje.waarzijndekids.data.Planner
 import nl.vliegendaapje.waarzijndekids.data.Ouder
 import nl.vliegendaapje.waarzijndekids.data.Repo
 import nl.vliegendaapje.waarzijndekids.data.fmtDatum
@@ -78,10 +80,16 @@ import java.util.Calendar
 val KleurIk = Color(0xFF2E7D6B)
 val KleurEx = Color(0xFFC0602A)
 val KleurOnbekend = Color(0xFF9E9E9E)
+val KleurIkBijzonder = Color(0xFF123F35)
+val KleurExBijzonder = Color(0xFF7A3510)
+val RandGewisseld = Color(0xFF222222)
+val RandVoorstel = Color(0xFFFFC107)
+val RandAfgewezen = Color(0xFFE53935)
+val RandRegel = Color(0xFF8E24AA)
 
-fun ouderKleur(o: Ouder?): Color = when (o) {
-    Ouder.IK -> KleurIk
-    Ouder.EX -> KleurEx
+fun ouderKleur(o: Ouder?, bijzonder: Boolean = false): Color = when (o) {
+    Ouder.IK -> if (bijzonder) KleurIkBijzonder else KleurIk
+    Ouder.EX -> if (bijzonder) KleurExBijzonder else KleurEx
     null -> KleurOnbekend
 }
 
@@ -120,6 +128,8 @@ sealed class Scherm(val titel: String) {
     data object Vakanties : Scherm("Vakanties & studiedagen")
     data object Log : Scherm("Logboek")
     data object Export : Scherm("Exporteren")
+    data object Regels : Scherm("Verdeelregels")
+    data object Bijzonder : Scherm("Bijzondere dagen")
     data object Instellingen : Scherm("Instellingen")
 }
 
@@ -179,6 +189,8 @@ fun AppRoot() {
                 Scherm.Vakanties -> VakantiesScherm()
                 Scherm.Log -> LogScherm()
                 Scherm.Export -> ExportScherm()
+                Scherm.Regels -> RegelsScherm(open)
+                Scherm.Bijzonder -> BijzondereDagenScherm(open)
                 Scherm.Instellingen -> InstellingenScherm()
             }
         }
@@ -200,15 +212,26 @@ fun BlokVak(
     gewijzigd: Boolean = false,
     voorstel: Ouder? = null,
     afgeleid: Boolean = false,
+    afgewezen: Boolean = false,
+    regelOpen: Boolean = false,
+    bijzonder: Boolean = false,
+    regelNaam: String? = null,
     onClick: (() -> Unit)? = null
 ) {
     val vorm = RoundedCornerShape(10.dp)
+    val heeftVoorstel = voorstel != null && voorstel != ouder
+    val rand: Color? = when {
+        gewijzigd -> RandGewisseld
+        afgewezen -> RandAfgewezen
+        heeftVoorstel -> RandVoorstel
+        regelOpen -> RandRegel
+        else -> null
+    }
     Column(
         modifier
             .clip(vorm)
-            .background(ouderKleur(ouder).copy(alpha = if (afgeleid) 0.45f else 1f))
-            .then(if (gewijzigd) Modifier.border(3.dp, Color(0xFF222222), vorm) else Modifier)
-            .then(if (voorstel != null && voorstel != ouder) Modifier.border(3.dp, Color(0xFFFFC107), vorm) else Modifier)
+            .background(ouderKleur(ouder, bijzonder).copy(alpha = if (afgeleid) 0.45f else 1f))
+            .then(if (rand != null) Modifier.border(3.dp, rand, vorm) else Modifier)
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
             .padding(vertical = 6.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -219,25 +242,54 @@ fun BlokVak(
             fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
             maxLines = 1, overflow = TextOverflow.Ellipsis
         )
-        when {
-            gewijzigd -> Text("gewisseld", fontSize = 9.sp, color = Color.White, maxLines = 1)
-            voorstel != null && voorstel != ouder ->
-                Text("voorstel: ${inst.naam(voorstel)}", fontSize = 9.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val extra = when {
+            gewijzigd -> "gewisseld"
+            afgewezen -> "verzoek afgewezen"
+            heeftVoorstel -> "voorstel: ${inst.naam(voorstel!!)}"
+            regelNaam != null && bijzonder -> "★ $regelNaam"
+            regelNaam != null && regelOpen -> "? $regelNaam"
+            else -> null
         }
+        if (extra != null) Text(extra, fontSize = 9.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+}
+
+/** Blokvak met alle kenmerken uit de planner. */
+@Composable
+fun PlanVak(p: Planner, d: LocalDate, b: Blok, inst: Inst, modifier: Modifier = Modifier) {
+    val gew = p.gewijzigd(d, b)
+    val hit = p.regelHit(d, b)?.takeIf { it.toegepast }
+    BlokVak(
+        p.actueel(d, b), inst, b.kort, modifier,
+        gewijzigd = gew,
+        voorstel = p.voorgesteld(d, b),
+        afgewezen = p.afgewezen(d, b),
+        regelOpen = hit?.open == true && !gew,
+        bijzonder = hit != null && !hit.open && !gew,
+        regelNaam = hit?.regel?.naam
+    )
 }
 
 @Composable
 fun Legenda(inst: Inst) {
+    @Composable
+    fun vlak(kleur: Color, tekst: String) {
+        Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(kleur))
+        Text(" $tekst   ", style = MaterialTheme.typography.labelMedium)
+    }
+    @Composable
+    fun rand(kleur: Color, tekst: String) {
+        Box(Modifier.size(12.dp).border(2.dp, kleur, RoundedCornerShape(3.dp)))
+        Text(" $tekst   ", style = MaterialTheme.typography.labelMedium)
+    }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(KleurIk))
-        Text(" ${inst.mijnNaam}   ", style = MaterialTheme.typography.labelMedium)
-        Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(KleurEx))
-        Text(" ${inst.exNaam}   ", style = MaterialTheme.typography.labelMedium)
-        Box(Modifier.size(12.dp).border(2.dp, Color(0xFF222222), RoundedCornerShape(3.dp)))
-        Text(" gewisseld   ", style = MaterialTheme.typography.labelMedium)
-        Box(Modifier.size(12.dp).border(2.dp, Color(0xFFFFC107), RoundedCornerShape(3.dp)))
-        Text(" voorstel", style = MaterialTheme.typography.labelMedium)
+        vlak(KleurIk, inst.mijnNaam)
+        vlak(KleurEx, inst.exNaam)
+        vlak(KleurIkBijzonder, "bijzondere dag")
+        rand(RandGewisseld, "gewisseld")
+        rand(RandVoorstel, "voorstel")
+        rand(RandAfgewezen, "afgewezen")
+        rand(RandRegel, "nog bevestigen")
     }
 }
 

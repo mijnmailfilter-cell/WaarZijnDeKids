@@ -71,12 +71,13 @@ object Export {
         val p = Planner(data)
         fun cel(s: String) = "\"" + s.replace("\"", "\"\"").replace("\n", " ") + "\""
         val sb = StringBuilder("﻿")
-        sb.append("Datum;Week;Ochtend;Middag;Avond & nacht;Gewisseld;Vakantie/studiedag;Opmerking\n")
+        sb.append("Datum;Week;Ochtend;Middag;Avond & nacht;Gewisseld;Vakantie/bijzondere dag;Opmerking\n")
         var d = van
         while (!d.isAfter(tot)) {
             val blokken = Blok.entries.map { b -> p.actueel(d, b)?.let { inst.naam(it) } ?: "" }
             val gew = Blok.entries.filter { p.gewijzigd(d, it) }.joinToString(", ") { it.kort.lowercase() }
-            val per = data.periodes.filter { it.bevat(d) }.joinToString(", ") { "${it.type.label}: ${it.naam}" }
+            val per = (data.periodes.filter { it.bevat(d) }.map { "${it.type.label}: ${it.naam}" } +
+                p.regelsOp(d).map { "${it.regel.naam} (bij ${inst.naam(it.ouder)})" }).joinToString(", ")
             sb.append(listOf(d.toString(), weeknr(d).toString()).joinToString(";")).append(';')
             sb.append(blokken.joinToString(";") { cel(it) }).append(';')
             sb.append(cel(gew)).append(';').append(cel(per)).append(';').append(cel(data.notities[d] ?: "")).append('\n')
@@ -126,7 +127,7 @@ object Export {
         s.y += 10f
 
         // Dagtabel
-        s.tekst("Per dag (* = gewisseld t.o.v. vast schema)", kop)
+        s.tekst("Per dag (* = gewisseld t.o.v. de afspraak)", kop)
         val kolX = floatArrayOf(40f, 118f, 142f, 202f, 262f, 322f)
         val kolB = floatArrayOf(78f, 24f, 60f, 60f, 60f, 233f)
         fun kopRij() {
@@ -142,6 +143,7 @@ object Export {
         var d = van
         while (!d.isAfter(tot)) {
             val bijz = (data.periodes.filter { it.bevat(d) }.map { "${it.type.label}: ${it.naam}" } +
+                p.regelsOp(d).map { "${it.regel.naam}${if (it.open) " (nog bevestigen)" else ""}" } +
                 listOfNotNull(data.notities[d])).joinToString(" · ")
             val regels = if (bijz.isBlank()) listOf("") else wrap(bijz, klein, kolB[5] - 4f)
             val h = maxOf(14f, regels.size * 10f + 4f)
