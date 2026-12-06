@@ -218,7 +218,7 @@ fun BlokVak(
     regelNaam: String? = null,
     onClick: (() -> Unit)? = null
 ) {
-    val vorm = RoundedCornerShape(10.dp)
+    val vorm = RoundedCornerShape(7.dp)
     val heeftVoorstel = voorstel != null && voorstel != ouder
     val rand: Color? = when {
         gewijzigd -> RandGewisseld
@@ -233,13 +233,13 @@ fun BlokVak(
             .background(ouderKleur(ouder, bijzonder).copy(alpha = if (afgeleid) 0.45f else 1f))
             .then(if (rand != null) Modifier.border(3.dp, rand, vorm) else Modifier)
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
-            .padding(vertical = 6.dp, horizontal = 4.dp),
+            .padding(vertical = 2.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(label, fontSize = 10.sp, color = Color.White.copy(alpha = 0.85f), maxLines = 1)
+        Text(label, fontSize = 9.sp, lineHeight = 10.sp, color = Color.White.copy(alpha = 0.85f), maxLines = 1)
         Text(
             ouder?.let { inst.naam(it) } ?: "?",
-            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+            fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
             maxLines = 1, overflow = TextOverflow.Ellipsis
         )
         val extra = when {
@@ -250,7 +250,7 @@ fun BlokVak(
             regelNaam != null && regelOpen -> "? $regelNaam"
             else -> null
         }
-        if (extra != null) Text(extra, fontSize = 9.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (extra != null) Text(extra, fontSize = 8.sp, lineHeight = 9.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

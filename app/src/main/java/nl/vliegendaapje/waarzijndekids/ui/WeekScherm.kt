@@ -78,6 +78,11 @@ import nl.vliegendaapje.waarzijndekids.data.beschrijfWijzigingen
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 
 private val fmtTijd = DateTimeFormatter.ofPattern("HH:mm", NL)
@@ -88,36 +93,39 @@ fun afspraakTijd(a: Afspraak): String =
     if (a.heleDag) "hele dag"
     else Instant.ofEpochMilli(a.begin).atZone(ZoneId.systemDefault()).format(fmtTijd)
 
+private val startMaandag: LocalDate = maandagVan(LocalDate.now()).minusWeeks(520)
+private const val AANTAL_WEKEN = 1100
+private fun weekIndex(d: LocalDate): Int =
+    ChronoUnit.WEEKS.between(startMaandag, maandagVan(d)).toInt().coerceIn(0, AANTAL_WEKEN - 1)
+private fun maandagBij(index: Int): LocalDate = startMaandag.plusWeeks(index.toLong())
+
 @Composable
 fun WeekScherm(open: (Scherm) -> Unit) {
     val ctx = LocalContext.current
     val data by Repo.data.collectAsState()
     val inst by Instellingen.state.collectAsState()
     val planner = remember(data) { Planner(data) }
-    var maandag by rememberSaveable { mutableStateOf(maandagVan(LocalDate.now())) }
+    val lijst = rememberLazyListState(initialFirstVisibleItemIndex = weekIndex(LocalDate.now()))
+    val scope = rememberCoroutineScope()
+    val zichtbaar by remember { derivedStateOf { lijst.firstVisibleItemIndex } }
+    val maandag = maandagBij(zichtbaar)
     var detail by remember { mutableStateOf<LocalDate?>(null) }
     var afspraken by remember { mutableStateOf<Map<LocalDate, List<Afspraak>>>(emptyMap()) }
 
-    LaunchedEffect(maandag, inst.agendaAan, inst.agendaIds) {
+    // agenda laden voor een venster rond de zichtbare week
+    LaunchedEffect(zichtbaar / 4, inst.agendaAan, inst.agendaIds) {
         afspraken = if (inst.agendaAan) withContext(Dispatchers.IO) {
-            AgendaLezer.afspraken(ctx, maandag, maandag.plusDays(6), inst.agendaIds)
+            val van = maandagBij(zichtbaar).minusWeeks(4)
+            AgendaLezer.afspraken(ctx, van, van.plusWeeks(12).minusDays(1), inst.agendaIds)
         } else emptyMap()
     }
 
+    fun gaNaar(d: LocalDate) { scope.launch { lijst.scrollToItem(weekIndex(d)) } }
+
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().pointerInput(Unit) {
-            var totaal = 0f
-            detectHorizontalDragGestures(
-                onDragStart = { totaal = 0f },
-                onDragEnd = {
-                    if (totaal < -120) maandag = maandag.plusWeeks(1)
-                    else if (totaal > 120) maandag = maandag.minusWeeks(1)
-                },
-                onHorizontalDrag = { _, dx -> totaal += dx }
-            )
-        }) {
+        Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { maandag = maandag.minusWeeks(1) }) {
+                IconButton(onClick = { scope.launch { lijst.animateScrollToItem((zichtbaar - 1).coerceAtLeast(0)) } }) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Vorige week")
                 }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -127,13 +135,13 @@ fun WeekScherm(open: (Scherm) -> Unit) {
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
-                IconButton(onClick = { maandag = maandag.plusWeeks(1) }) {
+                IconButton(onClick = { scope.launch { lijst.animateScrollToItem((zichtbaar + 1).coerceAtMost(AANTAL_WEKEN - 1)) } }) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Volgende week")
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { maandag = maandagVan(LocalDate.now()) }) { Text("Vandaag") }
-                TextButton(onClick = { kiesDatum(ctx, maandag) { maandag = maandagVan(it) } }) {
+                TextButton(onClick = { gaNaar(LocalDate.now()) }) { Text("Vandaag") }
+                TextButton(onClick = { kiesDatum(ctx, maandag) { gaNaar(it) } }) {
                     Icon(Icons.Filled.DateRange, null, Modifier.size(18.dp))
                     Text(" Kies datum")
                 }
@@ -149,48 +157,60 @@ fun WeekScherm(open: (Scherm) -> Unit) {
                     }
                 }
             }
-            val weekNr = weeknr(maandag)
-            if (weekNr == 53) {
-                Card(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-                ) {
-                    Text(
-                        "Week 53: na deze week volgt week 1, dus twee oneven weken achter elkaar. Volgens de regeling bepalen jullie dit weekend in overleg. Leg de afspraak vast als wissel.",
-                        Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
             val vandaag = LocalDate.now()
             val aantalOpen = planner.voorkomens.count { it.open && !it.datum.isBefore(vandaag.minusDays(14)) && it.datum.isBefore(vandaag.plusDays(366)) } +
                 (vandaag.year..vandaag.year + 1).count { heeft53Weken(it) && data.besluiten[week53Sleutel(it)] == null }
             if (aantalOpen > 0) {
                 Card(
                     onClick = { open(Scherm.Bijzonder) },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
                     colors = CardDefaults.cardColors(containerColor = RandRegel.copy(alpha = 0.15f))
                 ) {
                     Text(
                         "$aantalOpen bijzondere dag(en) wachten op een keuze — tik om te bekijken",
-                        Modifier.padding(12.dp), fontWeight = FontWeight.SemiBold
+                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp), fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
             }
             Legenda(inst)
             LazyColumn(
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 88.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                state = lijst,
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 0.dp, bottom = 88.dp)
             ) {
-                items((0..6).toList()) { i ->
-                    val d = maandag.plusDays(i.toLong())
-                    DagKaart(d, planner, data, inst, afspraken[d].orEmpty()) { detail = d }
+                items(AANTAL_WEKEN) { index ->
+                    val ma = maandagBij(index)
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = if (index == 0) 0.dp else 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            "Week ${weeknr(ma)} · ${ma.format(fmtDatumKort)} – ${ma.plusDays(6).format(fmtDatumKort)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(start = 4.dp, bottom = 1.dp)
+                        )
+                        if (weeknr(ma) == 53) {
+                            Text(
+                                "Week 53: daarna volgt week 1 (twee oneven weken achter elkaar). Spreek dit weekend in overleg af en leg het vast als wissel.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(start = 4.dp)
+                            )
+                        }
+                        for (i in 0..6) {
+                            val d = ma.plusDays(i.toLong())
+                            DagKaart(d, planner, data, inst, afspraken[d].orEmpty()) { detail = d }
+                        }
+                    }
                 }
             }
         }
         ExtendedFloatingActionButton(
             onClick = {
-                val vandaag = LocalDate.now()
-                val start = if (!vandaag.isBefore(maandag) && !vandaag.isAfter(maandag.plusDays(6))) vandaag else maandag
+                val nu = LocalDate.now()
+                val start = if (!nu.isBefore(maandag) && !nu.isAfter(maandag.plusDays(6))) nu else maandag
                 open(Scherm.WisselBewerk(null, start))
             },
             icon = { Icon(Icons.Filled.Add, null) },
@@ -214,19 +234,18 @@ fun DagKaart(d: LocalDate, planner: Planner, data: AppData, inst: Inst, afsprake
         border = if (vandaag) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
-        Column(Modifier.padding(10.dp)) {
+        Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.width(48.dp)) {
-                    Text(d.format(fmtDagKort), style = MaterialTheme.typography.labelMedium)
-                    Text(d.dayOfMonth.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(d.format(fmtMaandKort), style = MaterialTheme.typography.labelSmall)
+                Column(Modifier.width(40.dp)) {
+                    Text(d.format(fmtDagKort), style = MaterialTheme.typography.labelSmall, lineHeight = 12.sp)
+                    Text(d.dayOfMonth.toString(), fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
                 }
                 Blok.entries.forEach { b ->
-                    PlanVak(planner, d, b, inst, Modifier.weight(1f).padding(horizontal = 3.dp))
+                    PlanVak(planner, d, b, inst, Modifier.weight(1f).padding(horizontal = 2.dp))
                 }
             }
             if (periodes.isNotEmpty() || notitie != null || afspraken.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(2.dp))
                 periodes.forEach { p ->
                     Text("● ${p.type.label}: ${p.naam}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
                 }
