@@ -112,10 +112,10 @@ private fun maandagBij(index: Int): LocalDate = startMaandag.plusWeeks(index.toL
 private val fmtDagMaandNr = DateTimeFormatter.ofPattern("d-M", NL)
 
 /** "Week 49 · 30-11 – 6-12" (met jaartal als het niet dit jaar is). */
-fun weekTitel(ma: LocalDate): String {
+fun weekTitel(ma: LocalDate, kort: Boolean = false): String {
     val zo = ma.plusDays(6)
     val jaar = if (zo.year != LocalDate.now().year) " (${zo.year})" else ""
-    return "Week ${weeknr(ma)} · ${ma.format(fmtDagMaandNr)} – ${zo.format(fmtDagMaandNr)}$jaar"
+    return "${if (kort) "Wk" else "Week"} ${weeknr(ma)} · ${ma.format(fmtDagMaandNr)} – ${zo.format(fmtDagMaandNr)}$jaar"
 }
 
 @Composable
@@ -150,8 +150,8 @@ fun WeekScherm(open: (Scherm) -> Unit, lijst: LazyListState) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Vorige week")
                 }
                 Text(
-                    weekTitel(maandag), modifier = Modifier.weight(1f), textAlign = TextAlign.Center,
-                    fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                    weekTitel(maandag, kort = true), modifier = Modifier.weight(1f), textAlign = TextAlign.Center,
+                    fontSize = 13.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false
                 )
                 IconButton(onClick = { scope.launch { lijst.animateScrollToItem((zichtbaar + 1).coerceAtMost(AANTAL_WEKEN - 1)) } }) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Volgende week")
