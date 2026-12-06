@@ -78,6 +78,7 @@ import nl.vliegendaapje.waarzijndekids.data.beschrijfWijzigingen
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import androidx.compose.ui.text.style.TextAlign
 import java.time.temporal.ChronoUnit
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.derivedStateOf
@@ -174,6 +175,17 @@ fun WeekScherm(open: (Scherm) -> Unit) {
                 }
             }
             Legenda(inst)
+            // vaste kop boven de kolommen; blijft staan tijdens scrollen
+            Row(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, top = 2.dp, bottom = 2.dp)) {
+                Blok.entries.forEach { b ->
+                    Text(
+                        b.label, modifier = Modifier.weight(1f).padding(horizontal = 2.dp),
+                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center, maxLines = 1
+                    )
+                }
+            }
+            HorizontalDivider()
             LazyColumn(
                 state = lijst,
                 contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 0.dp, bottom = 88.dp)
@@ -181,8 +193,8 @@ fun WeekScherm(open: (Scherm) -> Unit) {
                 items(AANTAL_WEKEN) { index ->
                     val ma = maandagBij(index)
                     Column(
-                        Modifier.fillMaxWidth().padding(top = if (index == 0) 0.dp else 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                        Modifier.fillMaxWidth().padding(top = if (index == 0) 4.dp else 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
                     ) {
                         Text(
                             "Week ${weeknr(ma)} · ${ma.format(fmtDatumKort)} – ${ma.plusDays(6).format(fmtDatumKort)}",
@@ -234,14 +246,14 @@ fun DagKaart(d: LocalDate, planner: Planner, data: AppData, inst: Inst, afsprake
         border = if (vandaag) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
-        Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
+        Column(Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.width(40.dp)) {
                     Text(d.format(fmtDagKort), style = MaterialTheme.typography.labelSmall, lineHeight = 12.sp)
                     Text(d.dayOfMonth.toString(), fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
                 }
                 Blok.entries.forEach { b ->
-                    PlanVak(planner, d, b, inst, Modifier.weight(1f).padding(horizontal = 2.dp))
+                    PlanVak(planner, d, b, inst, Modifier.weight(1f).padding(horizontal = 2.dp), toonLabel = false)
                 }
             }
             if (periodes.isNotEmpty() || notitie != null || afspraken.isNotEmpty()) {

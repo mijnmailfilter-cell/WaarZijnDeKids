@@ -236,7 +236,7 @@ fun BlokVak(
             .padding(vertical = 2.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(label, fontSize = 9.sp, lineHeight = 10.sp, color = Color.White.copy(alpha = 0.85f), maxLines = 1)
+        if (label.isNotEmpty()) Text(label, fontSize = 9.sp, lineHeight = 10.sp, color = Color.White.copy(alpha = 0.85f), maxLines = 1)
         Text(
             ouder?.let { inst.naam(it) } ?: "?",
             fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
@@ -256,11 +256,11 @@ fun BlokVak(
 
 /** Blokvak met alle kenmerken uit de planner. */
 @Composable
-fun PlanVak(p: Planner, d: LocalDate, b: Blok, inst: Inst, modifier: Modifier = Modifier) {
+fun PlanVak(p: Planner, d: LocalDate, b: Blok, inst: Inst, modifier: Modifier = Modifier, toonLabel: Boolean = true) {
     val gew = p.gewijzigd(d, b)
     val hit = p.regelHit(d, b)?.takeIf { it.toegepast }
     BlokVak(
-        p.actueel(d, b), inst, b.kort, modifier,
+        p.actueel(d, b), inst, if (toonLabel) b.kort else "", modifier,
         gewijzigd = gew,
         voorstel = p.voorgesteld(d, b),
         afgewezen = p.afgewezen(d, b),
