@@ -68,7 +68,7 @@ fun StatsScherm(open: (Scherm) -> Unit) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        BereikKiezer(van, tot, planner.eersteIngang) { a, b -> van = a; tot = b }
+        BereikKiezer(van, tot, planner.eersteIngang, data.wissels.mapNotNull { it.laatsteDatum }.maxOrNull()) { a, b -> van = a; tot = b }
         if (start != null && van.isBefore(start)) {
             Text("Gerekend vanaf ${start.format(fmtDatum)} (start van het schema).", style = MaterialTheme.typography.labelSmall)
         }

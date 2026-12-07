@@ -306,22 +306,24 @@ fun PlanVak(p: Planner, d: LocalDate, b: Blok, inst: Inst, modifier: Modifier = 
 fun Legenda(inst: Inst) {
     @Composable
     fun vlak(kleur: Color, tekst: String) {
-        Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(kleur))
-        Text(" $tekst   ", style = MaterialTheme.typography.labelMedium)
+        Box(Modifier.size(11.dp).clip(RoundedCornerShape(3.dp)).background(kleur))
+        Text(" $tekst", style = MaterialTheme.typography.labelSmall)
     }
     @Composable
     fun rand(kleur: Color, tekst: String) {
-        Box(Modifier.size(12.dp).border(2.dp, kleur, RoundedCornerShape(3.dp)))
-        Text(" $tekst   ", style = MaterialTheme.typography.labelMedium)
+        Box(Modifier.size(11.dp).border(2.dp, kleur, RoundedCornerShape(3.dp)))
+        Text(" $tekst", style = MaterialTheme.typography.labelSmall)
     }
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        vlak(KleurIk, inst.mijnNaam)
-        vlak(KleurEx, inst.exNaam)
-        vlak(KleurIkBijzonder, "bijzondere dag")
-        rand(RandGewisseld, "gewisseld")
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceEvenly
+    ) {
+        vlak(KleurIkBijzonder, "bijzonder")
+        rand(RandGewisseld, "wissel")
         rand(RandVoorstel, "voorstel")
         rand(RandAfgewezen, "afgewezen")
-        rand(RandRegel, "nog bevestigen")
+        rand(RandRegel, "bevestigen")
     }
 }
 
@@ -357,7 +359,11 @@ fun LegendaDialoog(inst: Inst, onSluit: () -> Unit) {
 }
 
 @Composable
-fun BereikKiezer(van: LocalDate, tot: LocalDate, eersteIngang: LocalDate?, onWijzig: (LocalDate, LocalDate) -> Unit) {
+fun BereikKiezer(
+    van: LocalDate, tot: LocalDate, eersteIngang: LocalDate?,
+    laatsteWissel: LocalDate? = null,
+    onWijzig: (LocalDate, LocalDate) -> Unit
+) {
     val ctx = LocalContext.current
     val vandaag = LocalDate.now()
     Column {
@@ -367,6 +373,7 @@ fun BereikKiezer(van: LocalDate, tot: LocalDate, eersteIngang: LocalDate?, onWij
                 add("Dit jaar" to (vandaag.withDayOfYear(1) to vandaag.withDayOfYear(vandaag.lengthOfYear())))
                 add("Laatste 12 mnd" to (vandaag.minusYears(1).plusDays(1) to vandaag))
                 if (eersteIngang != null) add("Sinds schema" to (eersteIngang to vandaag))
+                if (eersteIngang != null && laatsteWissel != null) add("Alle wissels" to (eersteIngang to maxOf(eersteIngang, laatsteWissel)))
             }
             opties.forEach { (label, r) ->
                 FilterChip(selected = van == r.first && tot == r.second, onClick = { onWijzig(r.first, r.second) }, label = { Text(label) })

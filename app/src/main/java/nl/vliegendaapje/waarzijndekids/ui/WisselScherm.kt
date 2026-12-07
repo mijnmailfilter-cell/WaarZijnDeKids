@@ -24,6 +24,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -280,39 +283,18 @@ fun WisselOverzicht(open: (Scherm) -> Unit) {
     var filter by remember { mutableStateOf<Status?>(null) }
     val planner = remember(data) { Planner(data) }
     val vandaag = LocalDate.now()
-    val saldoTotNu = remember(data) {
-        planner.eersteIngang?.let { start -> planner.tel(start, vandaag).values.sumOf { it.saldo } }
-    }
-    val laatsteWissel = data.wissels.mapNotNull { it.laatsteDatum }.maxOrNull()
-    val saldoInclToekomst = remember(data) {
-        val start = planner.eersteIngang
-        if (start != null && laatsteWissel != null && laatsteWissel.isAfter(vandaag))
-            planner.tel(start, laatsteWissel.plusDays(1)).values.sumOf { it.saldo }
-        else null
-    }
+    var open_ by remember { mutableStateOf(false) }
     val lijst = data.wissels.filter { filter == null || it.status == filter }.sortedByDescending { it.eersteDatum }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-            Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                Text("Saldo in blokken (sinds start schema)", fontWeight = FontWeight.SemiBold)
-                if (saldoTotNu == null) {
-                    Text("Stel eerst een vast schema in.", style = MaterialTheme.typography.bodySmall)
-                } else {
-                    Text("T/m vandaag: ${saldoTekst(saldoTotNu, inst)}")
-                    if (saldoInclToekomst != null && saldoInclToekomst != saldoTotNu) {
-                        Text("Inclusief geplande wissels: ${saldoTekst(saldoInclToekomst, inst)}", style = MaterialTheme.typography.bodySmall)
-                    }
-                    Text("Afspraken in overleg tellen als afspraak; alleen wissels op verzoek tellen mee.", style = MaterialTheme.typography.labelSmall)
-                }
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Alle wissels", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().clickable { open_ = !open_ }, verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (open_) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, if (open_) "Inklappen" else "Uitklappen")
+            Text(" Alle wissels (${data.wissels.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             TextButton(onClick = { open(Scherm.WisselBewerk(null, LocalDate.now())) }) {
                 Icon(Icons.Filled.Add, null); Text(" Nieuwe wissel")
             }
         }
+        if (open_) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text("Alle (${data.wissels.size})") })
             Status.entries.forEach { s ->
@@ -344,6 +326,7 @@ fun WisselOverzicht(open: (Scherm) -> Unit) {
                 }
             }
         }
+    }
     }
 }
 
