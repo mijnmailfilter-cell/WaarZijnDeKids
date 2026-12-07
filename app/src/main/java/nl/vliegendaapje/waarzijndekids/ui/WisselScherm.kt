@@ -272,17 +272,16 @@ private fun DatumWijzigKaart(
     }
 }
 
+/** Saldo in blokken, statusfilter en lijst van alle wissels (onderdeel van Verdeling → Wissels). */
 @Composable
-fun WisselsScherm(open: (Scherm) -> Unit) {
+fun WisselOverzicht(open: (Scherm) -> Unit) {
     val data by Repo.data.collectAsState()
     val inst by Instellingen.state.collectAsState()
     var filter by remember { mutableStateOf<Status?>(null) }
     val planner = remember(data) { Planner(data) }
     val vandaag = LocalDate.now()
     val saldoTotNu = remember(data) {
-        planner.eersteIngang?.let { start ->
-            planner.tel(start, vandaag).values.sumOf { it.saldo }
-        }
+        planner.eersteIngang?.let { start -> planner.tel(start, vandaag).values.sumOf { it.saldo } }
     }
     val laatsteWissel = data.wissels.mapNotNull { it.laatsteDatum }.maxOrNull()
     val saldoInclToekomst = remember(data) {
@@ -291,76 +290,60 @@ fun WisselsScherm(open: (Scherm) -> Unit) {
             planner.tel(start, laatsteWissel.plusDays(1)).values.sumOf { it.saldo }
         else null
     }
-    val lijst = data.wissels
-        .filter { filter == null || it.status == filter }
-        .sortedByDescending { it.eersteDatum }
+    val lijst = data.wissels.filter { filter == null || it.status == filter }.sortedByDescending { it.eersteDatum }
 
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                        Text("Saldo door wissels", fontWeight = FontWeight.SemiBold)
-                        if (saldoTotNu == null) {
-                            Text("Stel eerst een vast schema in.", style = MaterialTheme.typography.bodySmall)
-                        } else {
-                            Text("T/m vandaag: ${saldoTekst(saldoTotNu, inst)}")
-                            if (saldoInclToekomst != null && saldoInclToekomst != saldoTotNu) {
-                                Text("Inclusief geplande wissels: ${saldoTekst(saldoInclToekomst, inst)}", style = MaterialTheme.typography.bodySmall)
-                            }
-                            Text("Geteld in blokken (ochtend, middag, avond) sinds het eerste schema. Afspraken in overleg tellen als afspraak, alleen wissels op verzoek tellen mee.", style = MaterialTheme.typography.labelSmall)
-                        }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                Text("Saldo in blokken (sinds start schema)", fontWeight = FontWeight.SemiBold)
+                if (saldoTotNu == null) {
+                    Text("Stel eerst een vast schema in.", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Text("T/m vandaag: ${saldoTekst(saldoTotNu, inst)}")
+                    if (saldoInclToekomst != null && saldoInclToekomst != saldoTotNu) {
+                        Text("Inclusief geplande wissels: ${saldoTekst(saldoInclToekomst, inst)}", style = MaterialTheme.typography.bodySmall)
                     }
-                }
-            }
-            item {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text("Alle (${data.wissels.size})") })
-                    Status.entries.forEach { s ->
-                        val n = data.wissels.count { it.status == s }
-                        FilterChip(selected = filter == s, onClick = { filter = s }, label = { Text("${s.label} ($n)") })
-                    }
-                }
-            }
-            if (lijst.isEmpty()) item {
-                Text("Nog geen wissels.", modifier = Modifier.padding(16.dp))
-            }
-            items(lijst, key = { it.id }) { w ->
-                Card(
-                    onClick = { open(Scherm.WisselBewerk(w.id, null)) },
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                w.status.label, fontWeight = FontWeight.Bold,
-                                color = when (w.status) {
-                                    Status.AKKOORD -> KleurAkkoord
-                                    Status.VOORGESTELD -> MaterialTheme.colorScheme.tertiary
-                                    else -> MaterialTheme.colorScheme.outline
-                                }
-                            )
-                            Text(
-                                "  ·  ${w.manier.label}  ·  ${inst.herkomst(w.gevraagdDoor)}",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                        Text(beschrijfWijzigingen(w, inst), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        if (w.reden.isNotBlank()) Text("Reden: ${w.reden}", style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (w.bewijs.isNotEmpty()) Text("📎 ${w.bewijs.size} screenshot(s)", style = MaterialTheme.typography.labelSmall)
-                    }
+                    Text("Afspraken in overleg tellen als afspraak; alleen wissels op verzoek tellen mee.", style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
-        ExtendedFloatingActionButton(
-            onClick = { open(Scherm.WisselBewerk(null, LocalDate.now())) },
-            icon = { Icon(Icons.Filled.Add, null) },
-            text = { Text("Wissel") },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Alle wissels", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            TextButton(onClick = { open(Scherm.WisselBewerk(null, LocalDate.now())) }) {
+                Icon(Icons.Filled.Add, null); Text(" Nieuwe wissel")
+            }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text("Alle (${data.wissels.size})") })
+            Status.entries.forEach { s ->
+                val n = data.wissels.count { it.status == s }
+                FilterChip(selected = filter == s, onClick = { filter = s }, label = { Text("${s.label} ($n)") })
+            }
+        }
+        if (lijst.isEmpty()) Text("Nog geen wissels.", modifier = Modifier.padding(8.dp))
+        lijst.forEach { w ->
+            Card(
+                onClick = { open(Scherm.WisselBewerk(w.id, null)) },
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            w.status.label, fontWeight = FontWeight.Bold,
+                            color = when (w.status) {
+                                Status.AKKOORD -> KleurAkkoord
+                                Status.VOORGESTELD -> MaterialTheme.colorScheme.tertiary
+                                else -> MaterialTheme.colorScheme.outline
+                            }
+                        )
+                        Text("  ·  ${w.manier.label}  ·  ${inst.herkomst(w.gevraagdDoor)}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(beschrijfWijzigingen(w, inst), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    if (w.reden.isNotBlank()) Text("Reden: ${w.reden}", style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (w.bewijs.isNotEmpty()) Text("📎 ${w.bewijs.size} screenshot(s)", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
     }
 }
 

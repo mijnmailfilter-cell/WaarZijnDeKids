@@ -41,16 +41,21 @@ import nl.vliegendaapje.waarzijndekids.data.Instellingen
 import nl.vliegendaapje.waarzijndekids.data.Planner
 import nl.vliegendaapje.waarzijndekids.data.Repo
 import nl.vliegendaapje.waarzijndekids.data.pct
+import nl.vliegendaapje.waarzijndekids.data.fmtDatum
+import androidx.compose.ui.Alignment
 import java.time.LocalDate
 
 @Composable
-fun StatsScherm() {
+fun StatsScherm(open: (Scherm) -> Unit) {
     val data by Repo.data.collectAsState()
     val inst by Instellingen.state.collectAsState()
     val planner = remember(data) { Planner(data) }
     var van by rememberSaveable { mutableStateOf(LocalDate.now().withDayOfYear(1)) }
     var tot by rememberSaveable { mutableStateOf(LocalDate.now().withDayOfYear(LocalDate.now().lengthOfYear())) }
-    val telling = remember(data, van, tot) { planner.tel(van, tot) }
+    // pas rekenen vanaf de start van het (eerste) schema
+    val start = planner.eersteIngang
+    val rekenVan = if (start != null && van.isBefore(start)) start else van
+    val telling = remember(data, rekenVan, tot) { planner.tel(rekenVan, tot) }
     val totaal = remember(telling) { telling.values.reduce { a, b -> a.plus(b) } }
 
     var tab by rememberSaveable { mutableStateOf(0) }
@@ -64,8 +69,14 @@ fun StatsScherm() {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         BereikKiezer(van, tot, planner.eersteIngang) { a, b -> van = a; tot = b }
+        if (start != null && van.isBefore(start)) {
+            Text("Gerekend vanaf ${start.format(fmtDatum)} (start van het schema).", style = MaterialTheme.typography.labelSmall)
+        }
         if (tab == 1) {
+            ToegezegdSaldo(data, inst, van, tot)
             WisselStats(data, inst, van, tot)
+            HorizontalDivider()
+            WisselOverzicht(open)
         } else {
 
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
@@ -78,7 +89,7 @@ fun StatsScherm() {
                     "Overnachtingen: ${inst.mijnNaam} ${telling.getValue(Blok.AVOND).ik} · ${inst.exNaam} ${telling.getValue(Blok.AVOND).ex}",
                     style = MaterialTheme.typography.bodySmall
                 )
-                if (totaal.onbekend > 0) {
+                if (totaal.onbekend > 0 && false) {
                     Text(
                         "${totaal.onbekend} blok(ken) vallen buiten het schema en tellen niet mee.",
                         style = MaterialTheme.typography.labelSmall
@@ -165,5 +176,44 @@ private fun WisselStats(data: AppData, inst: Inst, van: LocalDate, tot: LocalDat
             "Van alle ${totaal} verzoeken (afspraken in overleg niet meegeteld) kwam ${pct(ik * 100.0 / totaal)} van ${inst.mijnNaam} en ${pct((totaal - ik) * 100.0 / totaal)} van ${inst.exNaam}.",
             style = MaterialTheme.typography.bodySmall
         )
+    }
+}
+
+/** Aantal toegezegde wissels per ouder (verzoek van de ander, status akkoord) en het verschil. */
+@Composable
+private fun ToegezegdSaldo(data: AppData, inst: Inst, van: LocalDate, tot: LocalDate) {
+    val inPeriode = data.wissels.filter { w ->
+        val d = w.eersteDatum ?: return@filter false
+        !d.isBefore(van) && !d.isAfter(tot) && w.status == Status.AKKOORD
+    }
+    val ikGaf = inPeriode.count { it.gevraagdDoor == Ouder.EX }   // ik heb toegezegd
+    val exGaf = inPeriode.count { it.gevraagdDoor == Ouder.IK }   // ex heeft toegestaan
+    val verschil = ikGaf - exGaf
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Toegezegde wissels", fontWeight = FontWeight.SemiBold)
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(inst.mijnNaam, color = ouderTekstKleur(Ouder.IK), fontWeight = FontWeight.SemiBold)
+                    Text("$ikGaf", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text("toegezegd", style = MaterialTheme.typography.labelSmall)
+                }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(inst.exNaam, color = ouderTekstKleur(Ouder.EX), fontWeight = FontWeight.SemiBold)
+                    Text("$exGaf", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text("toegestaan", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 6.dp))
+            Text("Saldo: ${if (verschil > 0) "+" else ""}$verschil", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(
+                when {
+                    verschil > 0 -> "${inst.mijnNaam} heeft $verschil wissel(s) meer toegezegd dan ${inst.exNaam}"
+                    verschil < 0 -> "${inst.exNaam} heeft ${-verschil} wissel(s) meer toegestaan dan ${inst.mijnNaam}"
+                    else -> "Evenveel wissels toegezegd"
+                },
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
     }
 }

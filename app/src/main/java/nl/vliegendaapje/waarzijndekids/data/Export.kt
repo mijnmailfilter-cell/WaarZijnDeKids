@@ -138,8 +138,11 @@ object Export {
             s.y += 15f
         }
         kopRij()
-        val kleurIk = Color.rgb(205, 232, 224)
-        val kleurEx = Color.rgb(247, 219, 196)
+        fun licht(c: Int) = Color.rgb(
+            (Color.red(c) + 255 * 1) / 2, (Color.green(c) + 255 * 1) / 2, (Color.blue(c) + 255 * 1) / 2
+        )
+        val kleurIk = licht(inst.kleurIk)
+        val kleurEx = licht(inst.kleurEx)
         var d = van
         while (!d.isAfter(tot)) {
             val bijz = (data.periodes.filter { it.bevat(d) }.map { "${it.type.label}: ${it.naam}" } +

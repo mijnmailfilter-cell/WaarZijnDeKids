@@ -109,7 +109,7 @@ fun weekIndex(d: LocalDate): Int =
     ChronoUnit.WEEKS.between(startMaandag, maandagVan(d)).toInt().coerceIn(0, AANTAL_WEKEN - 1)
 private fun maandagBij(index: Int): LocalDate = startMaandag.plusWeeks(index.toLong())
 
-private val fmtDagMaandNr = DateTimeFormatter.ofPattern("d-M", NL)
+private val fmtDagMaandNr = DateTimeFormatter.ofPattern("dd-MM", NL)
 
 /** "Week 49 · 30-11 – 6-12" (met jaartal als het niet dit jaar is). */
 fun weekTitel(ma: LocalDate, kort: Boolean = false): String {

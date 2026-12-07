@@ -351,6 +351,9 @@ fun InstellingenScherm() {
         Button(onClick = { bewaarTeksten(); melding("Opgeslagen") }) { Text("Namen opslaan") }
 
         HorizontalDivider()
+        KleurenSectie(inst)
+
+        HorizontalDivider()
         Sectie("Beveiliging")
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

@@ -2,6 +2,8 @@ package nl.vliegendaapje.waarzijndekids.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
@@ -188,6 +190,15 @@ object Repo {
     }
 }
 
+const val STANDAARD_KLEUR_IK = 0xFF9FB6DA.toInt()
+const val STANDAARD_KLEUR_EX = 0xFFF4B8CB.toInt()
+
+/** Huidige blokkleuren als Compose-state, zodat schermen direct meekleuren. */
+object Palet {
+    var ik by androidx.compose.runtime.mutableIntStateOf(STANDAARD_KLEUR_IK)
+    var ex by androidx.compose.runtime.mutableIntStateOf(STANDAARD_KLEUR_EX)
+}
+
 data class Inst(
     val mijnNaam: String = "Dimar",
     val exNaam: String = "Inge",
@@ -200,7 +211,9 @@ data class Inst(
     val agendaIds: Set<Long> = emptySet(),
     val laatsteBackup: Long = 0,
     val laatsteBackupOk: Boolean = true,
-    val laatsteBackupMelding: String = ""
+    val laatsteBackupMelding: String = "",
+    val kleurIk: Int = STANDAARD_KLEUR_IK,
+    val kleurEx: Int = STANDAARD_KLEUR_EX
 ) {
     fun naam(o: Ouder): String = if (o == Ouder.IK) mijnNaam else exNaam
     fun herkomst(o: Ouder?): String = if (o == null) "in overleg" else "gevraagd door ${naam(o)}"
@@ -228,14 +241,18 @@ object Instellingen {
             agendaIds = sp.getStringSet("agendaIds", emptySet())!!.mapNotNull { it.toLongOrNull() }.toSet(),
             laatsteBackup = sp.getLong("laatsteBackup", 0),
             laatsteBackupOk = sp.getBoolean("laatsteBackupOk", true),
-            laatsteBackupMelding = sp.getString("laatsteBackupMelding", "") ?: ""
+            laatsteBackupMelding = sp.getString("laatsteBackupMelding", "") ?: "",
+            kleurIk = sp.getInt("kleurIk", STANDAARD_KLEUR_IK),
+            kleurEx = sp.getInt("kleurEx", STANDAARD_KLEUR_EX)
         )
+        Palet.ik = _s.value.kleurIk; Palet.ex = _s.value.kleurEx
     }
 
     @Synchronized
     fun wijzig(f: (Inst) -> Inst) {
         val n = f(_s.value)
         _s.value = n
+        Palet.ik = n.kleurIk; Palet.ex = n.kleurEx
         sp.edit()
             .putString("mijnNaam", n.mijnNaam)
             .putString("exNaam", n.exNaam)
@@ -249,6 +266,8 @@ object Instellingen {
             .putLong("laatsteBackup", n.laatsteBackup)
             .putBoolean("laatsteBackupOk", n.laatsteBackupOk)
             .putString("laatsteBackupMelding", n.laatsteBackupMelding)
+            .putInt("kleurIk", n.kleurIk)
+            .putInt("kleurEx", n.kleurEx)
             .apply()
     }
 }

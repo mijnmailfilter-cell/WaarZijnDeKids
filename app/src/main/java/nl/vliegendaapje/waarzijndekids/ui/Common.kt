@@ -61,6 +61,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import nl.vliegendaapje.waarzijndekids.data.Palet
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -83,15 +86,20 @@ import java.io.File
 import java.time.LocalDate
 import java.util.Calendar
 
-// pastel: Dimar blauw (marine-achtig), Inge roze
-val KleurIk = Color(0xFF9FB6DA)
-val KleurEx = Color(0xFFF4B8CB)
-val KleurIkTekst = Color(0xFF2B4572)
-val KleurExTekst = Color(0xFFA8436A)
+// kleuren komen uit de instellingen (Palet); afgeleide tinten worden berekend
+val KleurIk: Color get() = Color(Palet.ik)
+val KleurEx: Color get() = Color(Palet.ex)
+val KleurIkTekst: Color get() = tekstTint(KleurIk)
+val KleurExTekst: Color get() = tekstTint(KleurEx)
+
+/** Donkere, goed leesbare variant van een kleur (voor tekst). */
+fun tekstTint(c: Color): Color = if (c.luminance() > 0.35f) lerp(c, Color.Black, 0.6f) else c
+
+fun donkerTint(c: Color): Color = lerp(c, Color.Black, 0.4f)
 val KleurAkkoord = Color(0xFF2E7D6B)
 val KleurOnbekend = Color(0xFF9E9E9E)
-val KleurIkBijzonder = Color(0xFF3F5F94)
-val KleurExBijzonder = Color(0xFFC9668B)
+val KleurIkBijzonder: Color get() = donkerTint(KleurIk)
+val KleurExBijzonder: Color get() = donkerTint(KleurEx)
 val RandGewisseld = Color(0xFF222222)
 val RandVoorstel = Color(0xFFFFC107)
 val RandAfgewezen = Color(0xFFE53935)
@@ -104,10 +112,9 @@ fun ouderTekstKleur(o: Ouder?): Color = when (o) {
 }
 
 /** Tekstkleur in een blok: donker op pastel, wit op de donkere 'bijzondere dag'-tint. */
-fun blokTekstKleur(o: Ouder?, bijzonder: Boolean): Color = when {
-    o == null -> Color.White
-    bijzonder -> Color.White
-    else -> ouderTekstKleur(o)
+fun blokTekstKleur(o: Ouder?, bijzonder: Boolean): Color {
+    val achter = ouderKleur(o, bijzonder)
+    return if (achter.luminance() > 0.45f) tekstTint(achter) else Color.White
 }
 
 fun ouderKleur(o: Ouder?, bijzonder: Boolean = false): Color = when (o) {
@@ -173,7 +180,6 @@ fun AppRoot() {
 
     val tabs = listOf(
         Triple(Scherm.Week, Icons.Filled.DateRange, "Week"),
-        Triple(Scherm.Wissels, Icons.Filled.Refresh, "Wissels"),
         Triple(Scherm.Stats, Icons.Filled.Info, "Verdeling"),
         Triple(Scherm.Meer, Icons.Filled.Menu, "Meer")
     )
@@ -205,8 +211,8 @@ fun AppRoot() {
         Box(Modifier.padding(pad).consumeWindowInsets(pad).imePadding().fillMaxSize()) {
             when (val s = huidig) {
                 Scherm.Week -> WeekScherm(open, weekLijst)
-                Scherm.Wissels -> WisselsScherm(open)
-                Scherm.Stats -> StatsScherm()
+                Scherm.Wissels -> StatsScherm(open)
+                Scherm.Stats -> StatsScherm(open)
                 Scherm.Meer -> MeerScherm(open)
                 is Scherm.WisselBewerk -> WisselScherm(s.id, s.datum, terug)
                 Scherm.Schema -> SchemaScherm(open)
