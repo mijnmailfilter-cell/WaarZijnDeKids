@@ -179,7 +179,7 @@ fun WisselScherm(id: String?, startDatum: LocalDate?, klaar: () -> Unit) {
 
         Sectie("Status")
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Status.entries.forEach { s ->
+            Status.entries.filter { it != Status.INGETROKKEN || status == it }.forEach { s ->
                 FilterChip(selected = status == s, onClick = { status = s }, label = { Text(s.label) })
             }
         }
@@ -228,7 +228,7 @@ fun WisselScherm(id: String?, startDatum: LocalDate?, klaar: () -> Unit) {
         AlertDialog(
             onDismissRequest = { verwijderVraag = false },
             title = { Text("Wissel verwijderen?") },
-            text = { Text("Tip: zet de status liever op Ingetrokken of Afgewezen, dan blijft de afspraak zichtbaar. Verwijderen wordt wel in het logboek vastgelegd.") },
+            text = { Text("Tip: zet de status liever op Afgewezen, dan blijft de afspraak zichtbaar. Verwijderen wordt wel in het logboek vastgelegd.") },
             confirmButton = {
                 TextButton(onClick = {
                     Repo.wijzig("Wissel verwijderd", beschrijfWissel(bestaand, inst)) { a ->
@@ -297,7 +297,7 @@ fun WisselOverzicht(open: (Scherm) -> Unit) {
         if (open_) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text("Alle (${data.wissels.size})") })
-            Status.entries.forEach { s ->
+            Status.entries.filter { it != Status.INGETROKKEN }.forEach { s ->
                 val n = data.wissels.count { it.status == s }
                 FilterChip(selected = filter == s, onClick = { filter = s }, label = { Text("${s.label} ($n)") })
             }

@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import nl.vliegendaapje.waarzijndekids.data.Besluit
+import nl.vliegendaapje.waarzijndekids.data.Blok
 import nl.vliegendaapje.waarzijndekids.data.Inst
 import nl.vliegendaapje.waarzijndekids.data.Instellingen
 import nl.vliegendaapje.waarzijndekids.data.NL
@@ -258,7 +259,14 @@ private fun Vinkje(tekst: String, waarde: Boolean, onWijzig: (Boolean) -> Unit) 
 
 /** Kaart met een bijzondere dag en de keuze: zo laten / niet toepassen / wissel maken. */
 @Composable
-fun RegelBesluitKaart(h: RegelHit, inst: Inst, open: ((Scherm) -> Unit)? = null) {
+fun RegelBesluitKaart(h: RegelHit, inst: Inst, planner: Planner, open: ((Scherm) -> Unit)? = null) {
+    // vergelijk de regel met het gewone schema, per blok
+    val blokken = listOfNotNull(
+        if (h.regel.nachtVoor) h.datum.minusDays(1) to Blok.AVOND else null,
+        if (h.regel.middag) h.datum to Blok.MIDDAG else null,
+        if (h.regel.nachtNa) h.datum to Blok.AVOND else null
+    )
+    val afwijkend = blokken.filter { (d, b) -> planner.schema(d, b) != null && planner.schema(d, b) != h.ouder }
     fun zet(b: Besluit?) {
         val tekst = "${h.regel.naam} ${h.datum.format(fmtDatum)} (bij ${inst.naam(h.ouder)})"
         Repo.wijzig(
@@ -277,6 +285,17 @@ fun RegelBesluitKaart(h: RegelHit, inst: Inst, open: ((Scherm) -> Unit)? = null)
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("${h.regel.naam} · ${h.datum.format(fmtDatum)}", fontWeight = FontWeight.SemiBold)
             Text("Volgens de regel bij ${inst.naam(h.ouder)} (${regelBlokken(h.regel)})", style = MaterialTheme.typography.bodySmall)
+            if (afwijkend.isEmpty()) {
+                Text("✓ Komt overeen met het gewone schema: er verandert niets.", style = MaterialTheme.typography.bodySmall, color = KleurAkkoord)
+            } else {
+                Text("Wijkt af van het gewone schema:", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = RandAfgewezen)
+                afwijkend.forEach { (d, b) ->
+                    Text(
+                        "• ${d.format(fmtDatum)} ${b.label.lowercase()}: schema ${planner.schema(d, b)?.let { inst.naam(it) }} → regel ${inst.naam(h.ouder)}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
             when (h.besluit) {
                 null -> {
                     Text("Nog kiezen: blijft dit zo?", color = RandRegel, style = MaterialTheme.typography.bodySmall)
@@ -330,8 +349,8 @@ fun BijzondereDagenScherm(open: (Scherm) -> Unit) {
             }
         }
         if (openLijst.isNotEmpty()) item { Sectie("Nog kiezen (${openLijst.size})") }
-        items(openLijst, key = { "o" + it.sleutel }) { h -> RegelBesluitKaart(h, inst, open) }
+        items(openLijst, key = { "o" + it.sleutel }) { h -> RegelBesluitKaart(h, inst, planner, open) }
         if (gekozen.isNotEmpty()) item { Sectie("Al gekozen") }
-        items(gekozen, key = { "g" + it.sleutel }) { h -> RegelBesluitKaart(h, inst, open) }
+        items(gekozen, key = { "g" + it.sleutel }) { h -> RegelBesluitKaart(h, inst, planner, open) }
     }
 }

@@ -348,7 +348,7 @@ fun DagDialoog(
                     Text("${b.label}: jouw verzoek is afgewezen", style = MaterialTheme.typography.bodySmall, color = RandAfgewezen)
                 }
                 Blok.entries.mapNotNull { planner.regelHit(d, it) }.distinctBy { it.sleutel }.forEach { h ->
-                    RegelBesluitKaart(h, inst)
+                    RegelBesluitKaart(h, inst, planner)
                 }
                 data.periodes.filter { it.bevat(d) }.forEach { p ->
                     Text("● ${p.type.label}: ${p.naam}", color = MaterialTheme.colorScheme.tertiary)

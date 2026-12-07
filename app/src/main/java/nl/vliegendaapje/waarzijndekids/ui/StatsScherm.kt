@@ -145,11 +145,10 @@ private fun WisselStats(data: AppData, inst: Inst, van: LocalDate, tot: LocalDat
         val d = w.eersteDatum ?: return@filter false
         !d.isBefore(van) && !d.isAfter(tot)
     }
-    listOf<Ouder?>(Ouder.IK, Ouder.EX, null).filter { o -> o != null || inPeriode.any { it.gevraagdDoor == null } }.forEach { o ->
+    listOf(Ouder.IK, Ouder.EX).forEach { o ->
         val v = inPeriode.filter { it.gevraagdDoor == o }
         val akkoord = v.count { it.status == Status.AKKOORD }
         val afgewezen = v.count { it.status == Status.AFGEWEZEN }
-        val ingetrokken = v.count { it.status == Status.INGETROKKEN }
         val open = v.count { it.status == Status.VOORGESTELD }
         val beslist = akkoord + afgewezen
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
@@ -158,7 +157,6 @@ private fun WisselStats(data: AppData, inst: Inst, van: LocalDate, tot: LocalDat
                 Text("${v.size} ${if (o == null) "afspraak/afspraken" else "verzoek(en)"}", fontWeight = FontWeight.SemiBold)
                 Text("Akkoord: $akkoord")
                 Text("Afgewezen: $afgewezen")
-                Text("Ingetrokken: $ingetrokken")
                 Text("Nog open: $open")
                 if (beslist > 0) {
                     val pctAkkoord = akkoord * 100.0 / beslist
