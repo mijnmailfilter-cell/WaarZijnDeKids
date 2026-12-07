@@ -145,7 +145,6 @@ private fun WisselStats(data: AppData, inst: Inst, van: LocalDate, tot: LocalDat
         val d = w.eersteDatum ?: return@filter false
         !d.isBefore(van) && !d.isAfter(tot)
     }
-    Text("Wisselverzoeken met een eerste datum in deze periode.", style = MaterialTheme.typography.bodySmall)
     listOf<Ouder?>(Ouder.IK, Ouder.EX, null).filter { o -> o != null || inPeriode.any { it.gevraagdDoor == null } }.forEach { o ->
         val v = inPeriode.filter { it.gevraagdDoor == o }
         val akkoord = v.count { it.status == Status.AKKOORD }
@@ -157,7 +156,10 @@ private fun WisselStats(data: AppData, inst: Inst, van: LocalDate, tot: LocalDat
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(if (o == null) "In overleg" else "Gevraagd door ${inst.naam(o)}", style = MaterialTheme.typography.titleMedium, color = ouderTekstKleur(o))
                 Text("${v.size} ${if (o == null) "afspraak/afspraken" else "verzoek(en)"}", fontWeight = FontWeight.SemiBold)
-                Text("Akkoord: $akkoord · Afgewezen: $afgewezen · Ingetrokken: $ingetrokken · Nog open: $open")
+                Text("Akkoord: $akkoord")
+                Text("Afgewezen: $afgewezen")
+                Text("Ingetrokken: $ingetrokken")
+                Text("Nog open: $open")
                 if (beslist > 0) {
                     val pctAkkoord = akkoord * 100.0 / beslist
                     Row(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(6.dp)).background(KleurOnbekend.copy(alpha = 0.3f))) {
@@ -191,29 +193,19 @@ private fun ToegezegdSaldo(data: AppData, inst: Inst, van: LocalDate, tot: Local
     val verschil = ikGaf - exGaf
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Toegezegde wissels", fontWeight = FontWeight.SemiBold)
+            Text("Wissels", fontWeight = FontWeight.SemiBold)
             Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(inst.mijnNaam, color = ouderTekstKleur(Ouder.IK), fontWeight = FontWeight.SemiBold)
                     Text("$ikGaf", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text("toegezegd", style = MaterialTheme.typography.labelSmall)
                 }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(inst.exNaam, color = ouderTekstKleur(Ouder.EX), fontWeight = FontWeight.SemiBold)
                     Text("$exGaf", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text("toegestaan", style = MaterialTheme.typography.labelSmall)
                 }
             }
             HorizontalDivider(Modifier.padding(vertical = 6.dp))
             Text("Saldo: ${if (verschil > 0) "+" else ""}$verschil", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(
-                when {
-                    verschil > 0 -> "${inst.mijnNaam} heeft $verschil wissel(s) meer toegezegd dan ${inst.exNaam}"
-                    verschil < 0 -> "${inst.exNaam} heeft ${-verschil} wissel(s) meer toegestaan dan ${inst.mijnNaam}"
-                    else -> "Evenveel wissels toegezegd"
-                },
-                style = MaterialTheme.typography.bodySmall
-            )
         }
     }
 }
