@@ -284,21 +284,23 @@ fun WisselOverzicht(open: (Scherm) -> Unit) {
     val planner = remember(data) { Planner(data) }
     val vandaag = LocalDate.now()
     var open_ by remember { mutableStateOf(false) }
-    val lijst = data.wissels.filter { filter == null || it.status == filter }.sortedByDescending { it.eersteDatum }
+    // afspraken 'in overleg' zijn geen wissels op verzoek en horen niet in deze lijst
+    val opVerzoek = data.wissels.filter { it.gevraagdDoor != null }
+    val lijst = opVerzoek.filter { filter == null || it.status == filter }.sortedByDescending { it.eersteDatum }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().clickable { open_ = !open_ }, verticalAlignment = Alignment.CenterVertically) {
             Icon(if (open_) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, if (open_) "Inklappen" else "Uitklappen")
-            Text(" Alle wissels (${data.wissels.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(" Alle wissels (${opVerzoek.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             TextButton(onClick = { open(Scherm.WisselBewerk(null, LocalDate.now())) }) {
                 Icon(Icons.Filled.Add, null); Text(" Nieuwe wissel")
             }
         }
         if (open_) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text("Alle (${data.wissels.size})") })
+            FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text("Alle (${opVerzoek.size})") })
             Status.entries.filter { it != Status.INGETROKKEN }.forEach { s ->
-                val n = data.wissels.count { it.status == s }
+                val n = opVerzoek.count { it.status == s }
                 FilterChip(selected = filter == s, onClick = { filter = s }, label = { Text("${s.label} ($n)") })
             }
         }
