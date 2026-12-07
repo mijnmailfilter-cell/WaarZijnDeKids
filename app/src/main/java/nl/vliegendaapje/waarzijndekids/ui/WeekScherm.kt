@@ -103,8 +103,11 @@ fun afspraakTijd(a: Afspraak): String =
     if (a.heleDag) "hele dag"
     else Instant.ofEpochMilli(a.begin).atZone(ZoneId.systemDefault()).format(fmtTijd)
 
-private val startMaandag: LocalDate = maandagVan(LocalDate.now()).minusWeeks(520)
-private const val AANTAL_WEKEN = 1100
+/** De lijst begint bij de week waarin het (eerste) schema ingaat. */
+private val startMaandag: LocalDate
+    get() = maandagVan(Repo.data.value.schemas.minOfOrNull { it.ingang } ?: LocalDate.now())
+private val AANTAL_WEKEN: Int
+    get() = ChronoUnit.WEEKS.between(startMaandag, maandagVan(LocalDate.now())).toInt() + 520
 fun weekIndex(d: LocalDate): Int =
     ChronoUnit.WEEKS.between(startMaandag, maandagVan(d)).toInt().coerceIn(0, AANTAL_WEKEN - 1)
 private fun maandagBij(index: Int): LocalDate = startMaandag.plusWeeks(index.toLong())

@@ -96,6 +96,39 @@ object Repo {
             )
             gewijzigd = true
         }
+        val volledigMarker = "migratie:excel-kerst-volledig"
+        if (d.besluiten[volledigMarker] == null) {
+            val oud = d.wissels.find { it.reden.startsWith("Afspraken kerstvakantie en week 53") }
+            val excel = "DDD DDI III III III IDD DDD DDD DDD DII III III III III IID DDD DDD DDD DDD DDI III III III".split(" ")
+            val eerste = LocalDate.of(2026, 12, 12)
+            fun ouder(c: Char) = if (c == 'D') Ouder.IK else Ouder.EX
+            val wijz = excel.flatMapIndexed { i, x ->
+                val dag = eerste.plusDays(i.toLong())
+                listOf(
+                    Wijziging(dag, Blok.OCHTEND, ouder(x[0])),
+                    Wijziging(dag, Blok.MIDDAG, ouder(x[1])),
+                    Wijziging(dag, Blok.AVOND, ouder(x[2]))
+                )
+            }
+            // even oud als de oorspronkelijke import, zodat latere wissels op verzoek blijven voorgaan
+            val tijd = oud?.aangemaakt ?: ((d.wissels.minOfOrNull { it.aangemaakt } ?: System.currentTimeMillis()) - 1)
+            val w = (oud ?: Wissel()).copy(
+                aangemaakt = tijd,
+                gewijzigd = System.currentTimeMillis(),
+                status = Status.AKKOORD,
+                wijzigingen = wijz,
+                gevraagdDoor = null,
+                manier = Manier.APP,
+                reden = "Afspraken kerstvakantie en week 53 (12 december t/m 3 januari), in overleg, volgens het Excel-overzicht",
+                notitie = "Alle blokken van deze periode zijn vastgelegd, zodat schema en feestdagregels hier niets meer veranderen."
+            )
+            d = d.copy(
+                wissels = d.wissels.filter { it.id != w.id } + w,
+                besluiten = d.besluiten + (volledigMarker to Besluit.BEVESTIGD),
+                log = d.log + LogItem(System.currentTimeMillis(), "Wissel gewijzigd", "Kerstvakantie/week 53 volledig volgens Excel vastgelegd (in overleg, ${wijz.size} blokken)")
+            )
+            gewijzigd = true
+        }
         if (gewijzigd) {
             _data.value = d
             bewaar()
