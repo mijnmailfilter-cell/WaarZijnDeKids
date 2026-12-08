@@ -58,8 +58,8 @@ class Planner(data: AppData) {
                 Status.VOORGESTELD -> voorstel
                 else -> null
             }
-            if (doel != null) w.wijzigingen.forEach { doel[it.datum to it.blok] = it.naar }
-            if (w.status == Status.AKKOORD && w.gevraagdDoor == null) w.wijzigingen.forEach { overleg[it.datum to it.blok] = it.naar }
+            if (doel != null) pasToe(doel, w)
+            if (w.status == Status.AKKOORD && w.gevraagdDoor == null) pasToe(overleg, w)
             if (w.status == Status.AFGEWEZEN && w.gevraagdDoor == Ouder.IK) {
                 w.wijzigingen.forEach { afgewezenEigen += it.datum to it.blok }
             }
@@ -80,7 +80,24 @@ class Planner(data: AppData) {
         voorkomens = lijst.sortedBy { it.datum }
     }
 
+    /**
+     * Zet de wijzigingen van een wissel in de kaart. Een gewijzigde avond laat de ochtend erna weer
+     * meelopen: een eerder vastgelegde ochtend voor die dag vervalt, tenzij deze wissel hem zelf vastlegt.
+     */
+    private fun pasToe(kaart: HashMap<Pair<LocalDate, Blok>, Ouder>, w: Wissel) {
+        val expliciet = w.wijzigingen.map { it.datum to it.blok }.toSet()
+        w.wijzigingen.forEach { z ->
+            kaart[z.datum to z.blok] = z.naar
+            val ochtend = z.datum.plusDays(1) to Blok.OCHTEND
+            if (z.blok == Blok.AVOND && ochtend !in expliciet) kaart.remove(ochtend)
+        }
+    }
+
     val eersteIngang: LocalDate? get() = schemas.firstOrNull()?.ingang
+
+    /** Valt dit blok onder een afspraak 'in overleg'? */
+    fun inOverleg(d: LocalDate, blok: Blok): Boolean =
+        (d to blok) in overleg || (blok == Blok.OCHTEND && (d.minusDays(1) to Blok.AVOND) in overleg)
 
     fun schemaVoor(d: LocalDate): SchemaVersie? = schemas.lastOrNull { !it.ingang.isAfter(d) }
 
@@ -96,8 +113,9 @@ class Planner(data: AppData) {
     fun regelHit(d: LocalDate, blok: Blok): RegelHit? =
         if (blok == Blok.OCHTEND) regelHits[d.minusDays(1) to Blok.AVOND] else regelHits[d to blok]
 
-    /** De afspraak: vast schema + toegepaste verdeelregels (zonder wissels). */
+    /** De afspraak: vast schema + verdeelregels + afspraken in overleg (zonder wissels op verzoek). */
     fun basis(d: LocalDate, blok: Blok): Ouder? {
+        overleg[d to blok]?.let { return it }
         if (blok == Blok.OCHTEND) return basis(d.minusDays(1), Blok.AVOND)
         val h = regelHits[d to blok]
         if (h != null && h.toegepast) return h.ouder
@@ -105,11 +123,7 @@ class Planner(data: AppData) {
     }
 
     /** De afspraak inclusief afspraken 'in overleg' (voor het saldo: alleen verzoeken tellen). */
-    fun afspraak(d: LocalDate, blok: Blok): Ouder? {
-        overleg[d to blok]?.let { return it }
-        if (blok == Blok.OCHTEND) return afspraak(d.minusDays(1), Blok.AVOND)
-        return basis(d, blok)
-    }
+    fun afspraak(d: LocalDate, blok: Blok): Ouder? = basis(d, blok)
 
     /** Werkelijk, inclusief akkoord gegeven wissels. */
     fun actueel(d: LocalDate, blok: Blok): Ouder? {
