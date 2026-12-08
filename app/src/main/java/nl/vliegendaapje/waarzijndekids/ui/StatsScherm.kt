@@ -34,6 +34,7 @@ import androidx.compose.material3.TabRow
 import nl.vliegendaapje.waarzijndekids.data.AppData
 import nl.vliegendaapje.waarzijndekids.data.Ouder
 import nl.vliegendaapje.waarzijndekids.data.Status
+import nl.vliegendaapje.waarzijndekids.data.Wissel
 import nl.vliegendaapje.waarzijndekids.data.Blok
 import nl.vliegendaapje.waarzijndekids.data.BlokTelling
 import nl.vliegendaapje.waarzijndekids.data.Inst
@@ -179,31 +180,61 @@ private fun WisselStats(data: AppData, inst: Inst, van: LocalDate, tot: LocalDat
     }
 }
 
-/** Aantal toegezegde wissels per ouder (verzoek van de ander, status akkoord) en het verschil. */
+/** Aantal blokken dat een wissel werkelijk verandert (een avond telt ook de ochtend erna mee). */
+fun geruildeBlokken(data: AppData, w: Wissel): Int {
+    val zonder = Planner(data.copy(wissels = data.wissels.filter { it.id != w.id }))
+    val expliciet = w.wijzigingen.map { it.datum to it.blok }.toSet()
+    var n = 0
+    w.wijzigingen.forEach { z ->
+        if (zonder.actueel(z.datum, z.blok) != z.naar) n++
+        if (z.blok == Blok.AVOND) {
+            val ochtend = z.datum.plusDays(1)
+            if ((ochtend to Blok.OCHTEND) !in expliciet && zonder.actueel(ochtend, Blok.OCHTEND) != z.naar) n++
+        }
+    }
+    return n
+}
+
+/** Toegezegde verzoeken en geruilde blokken per ouder (verzoek van de ander, status akkoord). */
 @Composable
 private fun ToegezegdSaldo(data: AppData, inst: Inst, van: LocalDate, tot: LocalDate) {
     val inPeriode = data.wissels.filter { w ->
         val d = w.eersteDatum ?: return@filter false
-        !d.isBefore(van) && !d.isAfter(tot) && w.status == Status.AKKOORD
+        !d.isBefore(van) && !d.isAfter(tot) && w.status == Status.AKKOORD && w.gevraagdDoor != null
     }
-    val ikGaf = inPeriode.count { it.gevraagdDoor == Ouder.EX }   // ik heb toegezegd
-    val exGaf = inPeriode.count { it.gevraagdDoor == Ouder.IK }   // ex heeft toegestaan
-    val verschil = ikGaf - exGaf
+    val blokken = remember(data, van, tot) { inPeriode.associate { it.id to geruildeBlokken(data, it) } }
+    val ikVerzoeken = inPeriode.filter { it.gevraagdDoor == Ouder.EX }   // door mij toegezegd
+    val exVerzoeken = inPeriode.filter { it.gevraagdDoor == Ouder.IK }   // door ex toegezegd
+    val ikBlokken = ikVerzoeken.sumOf { blokken[it.id] ?: 0 }
+    val exBlokken = exVerzoeken.sumOf { blokken[it.id] ?: 0 }
+    fun plus(n: Int) = if (n > 0) "+$n" else "$n"
+
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Wissels", fontWeight = FontWeight.SemiBold)
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(inst.mijnNaam, color = ouderTekstKleur(Ouder.IK), fontWeight = FontWeight.SemiBold)
-                    Text("$ikGaf", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                }
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(inst.exNaam, color = ouderTekstKleur(Ouder.EX), fontWeight = FontWeight.SemiBold)
-                    Text("$exGaf", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Text("Wissels", fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterHorizontally))
+            @Composable
+            fun rij(label: String, links: String, rechts: String, kop: Boolean = false, groot: Boolean = false) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    listOf(links to Ouder.IK, rechts to Ouder.EX).forEach { (t, o) ->
+                        Text(
+                            t, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            fontWeight = if (kop || groot) FontWeight.Bold else FontWeight.SemiBold,
+                            color = if (kop) ouderTekstKleur(o) else MaterialTheme.colorScheme.onPrimaryContainer,
+                            style = if (groot) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge
+                        )
+                    }
                 }
             }
+            rij("", inst.mijnNaam, inst.exNaam, kop = true)
+            rij("Verzoeken", "${ikVerzoeken.size}", "${exVerzoeken.size}", groot = true)
+            rij("Blokken", "$ikBlokken", "$exBlokken", groot = true)
             HorizontalDivider(Modifier.padding(vertical = 6.dp))
-            Text("Saldo: ${if (verschil > 0) "+" else ""}$verschil", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(
+                "Saldo: verzoeken ${plus(ikVerzoeken.size - exVerzoeken.size)} · blokken ${plus(ikBlokken - exBlokken)}",
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
         }
     }
 }
