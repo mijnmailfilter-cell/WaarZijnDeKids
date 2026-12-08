@@ -290,8 +290,8 @@ fun BlokVak(
 @Composable
 fun PlanVak(p: Planner, d: LocalDate, b: Blok, inst: Inst, modifier: Modifier = Modifier, toonLabel: Boolean = true) {
     val gew = p.gewijzigd(d, b)
-    // een afspraak in overleg gaat voor de regel: dan geen regel-markering
-    val hit = p.regelHit(d, b)?.takeIf { it.toegepast && !p.inOverleg(d, b) }
+    // bijzondere dagen houden altijd hun markering, ook binnen een afspraak in overleg
+    val hit = p.regelHit(d, b)?.takeIf { it.toegepast }
     BlokVak(
         p.actueel(d, b), inst, if (toonLabel) b.kort else "", modifier,
         gewijzigd = gew,
