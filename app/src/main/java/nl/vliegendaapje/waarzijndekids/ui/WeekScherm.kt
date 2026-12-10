@@ -113,6 +113,8 @@ fun weekIndex(d: LocalDate): Int =
 private fun maandagBij(index: Int): LocalDate = startMaandag.plusWeeks(index.toLong())
 
 private val fmtDagMaandNr = DateTimeFormatter.ofPattern("dd-MM", NL)
+private val fmtMaandKop = DateTimeFormatter.ofPattern("MMM", NL)
+private val fmtMaandJaar = DateTimeFormatter.ofPattern("MMMM yyyy", NL)
 
 /** "Week 49 · 30-11 – 6-12" (met jaartal als het niet dit jaar is). */
 fun weekTitel(ma: LocalDate, kort: Boolean = false): String {
@@ -130,6 +132,19 @@ fun WeekScherm(open: (Scherm) -> Unit, lijst: LazyListState) {
     val scope = rememberCoroutineScope()
     val zichtbaar by remember { derivedStateOf { lijst.firstVisibleItemIndex } }
     val maandag = maandagBij(zichtbaar)
+    // schat welke dag bovenaan staat (weekkop + 7 dagregels per week-item)
+    val bovensteDag by remember {
+        derivedStateOf {
+            val info = lijst.layoutInfo.visibleItemsInfo.firstOrNull()
+            val ma = maandagBij(lijst.firstVisibleItemIndex)
+            if (info == null || info.size <= 0) ma
+            else {
+                val fractie = lijst.firstVisibleItemScrollOffset.toFloat() / info.size
+                val dag = ((fractie * 8f) - 1f).toInt().coerceIn(0, 6)
+                ma.plusDays(dag.toLong())
+            }
+        }
+    }
     var detail by remember { mutableStateOf<LocalDate?>(null) }
     val agendaToestemming = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) Instellingen.wijzig { it.copy(agendaAan = true) }
@@ -200,8 +215,14 @@ fun WeekScherm(open: (Scherm) -> Unit, lijst: LazyListState) {
                 }
             }
             Legenda(inst)
-            // vaste kop boven de kolommen; blijft staan tijdens scrollen
-            Row(Modifier.fillMaxWidth().padding(start = 58.dp, end = 14.dp, top = 2.dp, bottom = 2.dp)) {
+            // vaste kop boven de kolommen; blijft staan tijdens scrollen, links de maand van de bovenste dag
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 14.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    bovensteDag.format(fmtMaandKop) + if (bovensteDag.year != LocalDate.now().year) " '${bovensteDag.year % 100}" else "",
+                    modifier = Modifier.width(46.dp),
+                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary, maxLines = 1
+                )
                 Blok.entries.forEach { b ->
                     Text(
                         b.label, modifier = Modifier.weight(1f).padding(horizontal = 2.dp),
@@ -238,6 +259,14 @@ fun WeekScherm(open: (Scherm) -> Unit, lijst: LazyListState) {
                         }
                         for (i in 0..6) {
                             val d = ma.plusDays(i.toLong())
+                            if (d.dayOfMonth == 1) {
+                                Text(
+                                    d.format(fmtMaandJaar),
+                                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+                                )
+                            }
                             DagKaart(d, planner, data, inst, afspraken[d].orEmpty()) { detail = d }
                         }
                     }
