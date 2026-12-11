@@ -22,6 +22,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import nl.vliegendaapje.waarzijndekids.data.fmtDatum
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -99,6 +101,7 @@ fun WisselScherm(id: String?, startDatum: LocalDate?, klaar: () -> Unit) {
     val bewijs = remember { mutableStateListOf<String>().apply { bestaand?.bewijs?.let { addAll(it) } } }
     var groot by remember { mutableStateOf<String?>(null) }
     var verwijderVraag by remember { mutableStateOf(false) }
+    var periodeOpen by remember { mutableStateOf(false) }
 
     val kiezer = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
@@ -155,6 +158,9 @@ fun WisselScherm(id: String?, startDatum: LocalDate?, klaar: () -> Unit) {
             }
         }) {
             Icon(Icons.Filled.Add, null); Text(" Dag toevoegen")
+        }
+        OutlinedButton(onClick = { periodeOpen = true }) {
+            Icon(Icons.Filled.DateRange, null); Text(" Periode toevoegen")
         }
 
         Sectie("Op verzoek van")
@@ -223,6 +229,26 @@ fun WisselScherm(id: String?, startDatum: LocalDate?, klaar: () -> Unit) {
     }
 
     groot?.let { GrootBeeld(it) { groot = null } }
+
+    if (periodeOpen) {
+        PeriodeWisselDialoog(
+            inst = inst,
+            start = datums.lastOrNull() ?: startDatum ?: LocalDate.now(),
+            onSluit = { periodeOpen = false }
+        ) { vanD, vanB, totD, totB, naar ->
+            var d = vanD
+            var b = vanB
+            val nieuweDatums = (datums.toList()).toMutableSet()
+            while (true) {
+                keuzes[d to b] = naar
+                nieuweDatums += d
+                if (d == totD && b == totB) break
+                if (b == Blok.AVOND) { d = d.plusDays(1); b = Blok.OCHTEND } else b = Blok.entries[b.ordinal + 1]
+            }
+            datums.clear(); datums.addAll(nieuweDatums.sorted())
+            periodeOpen = false
+        }
+    }
 
     if (verwijderVraag && bestaand != null) {
         AlertDialog(
@@ -336,4 +362,60 @@ fun saldoTekst(n: Int, inst: Inst): String = when {
     n > 0 -> "${inst.mijnNaam} had de kinderen $n blok(ken) vaker dan afgesproken"
     n < 0 -> "${inst.exNaam} had de kinderen ${abs(n)} blok(ken) vaker dan afgesproken"
     else -> "in balans"
+}
+
+/** Kies begin en einde (datum + blok) en bij wie de kinderen in die hele periode zijn. */
+@Composable
+private fun PeriodeWisselDialoog(
+    inst: Inst,
+    start: LocalDate,
+    onSluit: () -> Unit,
+    onToevoegen: (LocalDate, Blok, LocalDate, Blok, Ouder) -> Unit
+) {
+    val ctx = LocalContext.current
+    var vanD by remember { mutableStateOf(start) }
+    var vanB by remember { mutableStateOf(Blok.MIDDAG) }
+    var totD by remember { mutableStateOf(start.plusDays(1)) }
+    var totB by remember { mutableStateOf(Blok.OCHTEND) }
+    var naar by remember { mutableStateOf(Ouder.IK) }
+    val geldig = totD.isAfter(vanD) || (totD == vanD && totB.ordinal >= vanB.ordinal)
+
+    @Composable
+    fun blokKeuze(huidig: Blok, zet: (Blok) -> Unit) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Blok.entries.forEach { b -> FilterChip(selected = huidig == b, onClick = { zet(b) }, label = { Text(b.kort) }) }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onSluit,
+        title = { Text("Periode wisselen") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Vanaf", fontWeight = FontWeight.SemiBold)
+                OutlinedButton(onClick = { kiesDatum(ctx, vanD) { vanD = it; if (totD.isBefore(it)) totD = it } }) {
+                    Text(vanD.format(fmtDatumLang))
+                }
+                blokKeuze(vanB) { vanB = it }
+                Text("Tot en met", fontWeight = FontWeight.SemiBold)
+                OutlinedButton(onClick = { kiesDatum(ctx, totD) { totD = it } }) {
+                    Text(totD.format(fmtDatumLang))
+                }
+                blokKeuze(totB) { totB = it }
+                Text("Kinderen in deze periode bij", fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Ouder.entries.forEach { o -> FilterChip(selected = naar == o, onClick = { naar = o }, label = { Text(inst.naam(o)) }) }
+                }
+                if (!geldig) Text("Het einde ligt vóór het begin.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                else Text(
+                    "Alle blokken van ${vanD.format(fmtDatum)} ${vanB.kort.lowercase()} t/m ${totD.format(fmtDatum)} ${totB.kort.lowercase()} worden ${inst.naam(naar)}. Daarna kun je per dag nog aanpassen.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = geldig, onClick = { onToevoegen(vanD, vanB, totD, totB, naar) }) { Text("Toevoegen") }
+        },
+        dismissButton = { TextButton(onClick = onSluit) { Text("Annuleren") } }
+    )
 }
